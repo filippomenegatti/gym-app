@@ -718,3 +718,52 @@ table.data th,
 table.data td {
   padding: 6px 4px;
 }
+
+/* set type: full names, since tooltips don't exist on touch screens */
+.set-tags {
+  display: flex;
+  gap: 4px;
+  margin: 3px 0 0 32px;
+}
+.set-tag {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 99px;
+}
+.set-tag.w {
+  background: var(--flag-warmup);
+  color: #000;
+}
+.set-tag.f {
+  background: var(--flag-failure);
+  color: #fff;
+}
+.set-tag.d {
+  background: var(--flag-drop);
+  color: #fff;
+}
+.flag-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.flag-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.flag-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 0.65rem;
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+}

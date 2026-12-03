@@ -324,7 +324,7 @@ function ExerciseBlock({
             <span>kg{ex?.bodyweight ? ' (+corpo)' : ''}</span>
             <span>Rip.</span>
             {effort !== 'none' && <span>{effort === 'rpe' ? 'RPE' : 'RIR'}</span>}
-            <span>R · C · D</span>
+            <span>Tipo</span>
           </div>
           {we.sets.map((s, i) => {
             const p = prevWorking[i]
@@ -357,6 +357,13 @@ function ExerciseBlock({
                     </button>
                   </div>
                 </div>
+                {(s.warmup || s.failure || s.dropset) && (
+                  <div className="set-tags">
+                    {s.warmup && <span className="set-tag w">Riscaldamento</span>}
+                    {s.failure && <span className="set-tag f">Cedimento</span>}
+                    {s.dropset && <span className="set-tag d">Drop set</span>}
+                  </div>
+                )}
                 {openNote === s.id && (
                   <div className="set-note row" style={{ marginTop: 6 }}>
                     <input placeholder="Nota sulla serie" value={s.notes} onChange={(e) => setSet(s.id, { notes: e.target.value })} autoFocus />
@@ -376,6 +383,11 @@ function ExerciseBlock({
               </div>
             )
           })}
+        </div>
+        <div className="flag-legend">
+          <span><b className="flag-key w">R</b> Riscaldamento</span>
+          <span><b className="flag-key f">C</b> Cedimento</span>
+          <span><b className="flag-key d">D</b> Drop set</span>
         </div>
         <div className="row" style={{ marginTop: 8 }}>
           <button
