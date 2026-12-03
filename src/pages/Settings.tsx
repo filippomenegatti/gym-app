@@ -78,7 +78,7 @@ export function SettingsPage() {
         <SyncSection />
         <BackupSection />
 
-        <div className="small muted center">Ferro · i dati restano sul tuo dispositivo{useSyncState().configured ? ' e nel tuo Gist privato' : ''}</div>
+        <div className="small muted center">Liftly · i dati restano sul tuo dispositivo{useSyncState().configured ? ' e nel tuo Gist privato' : ''}</div>
       </div>
     </>
   )
@@ -135,7 +135,7 @@ function SyncSection() {
                 GitHub → Fine-grained token
               </a>
             </li>
-            <li>Nome: "Ferro", scadenza a piacere (anche "No expiration")</li>
+            <li>Nome: "Liftly", scadenza a piacere (anche "No expiration")</li>
             <li>
               In <b>Permissions → Account permissions</b> imposta <b>Gists: Read and write</b> (nient'altro)
             </li>
@@ -167,7 +167,7 @@ function BackupSection() {
   const [msg, setMsg] = useState('')
 
   async function exportJSON() {
-    download(`ferro-backup-${todayISO()}.json`, JSON.stringify(await exportDump(), null, 1), 'application/json')
+    download(`liftly-backup-${todayISO()}.json`, JSON.stringify(await exportDump(), null, 1), 'application/json')
   }
 
   async function exportCSV() {
@@ -188,9 +188,9 @@ function BackupSection() {
           const ex = exMap.get(we.exerciseId)
           rows.push([userName(w.userId), w.date, w.name, ex?.name ?? '', ex?.muscleGroup ?? '', String(i + 1), num(s.weight), num(s.reps), num(s.rpe), num(s.rir), s.warmup ? 'sì' : '', s.failure ? 'sì' : '', s.dropset ? 'sì' : '', we.superset, s.notes])
         })
-    download(`ferro-serie-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(esc).join(';')).join('\n'), 'text/csv')
+    download(`liftly-serie-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(esc).join(';')).join('\n'), 'text/csv')
     const bwRows = [['utente', 'data', 'peso_kg'], ...bws.filter((b) => !b.deleted && liveUser(b.userId)).sort((a, b) => a.date.localeCompare(b.date)).map((b) => [esc(userName(b.userId)), b.date, num(b.weight)])]
-    download(`ferro-peso-${todayISO()}.csv`, '﻿' + bwRows.map((r) => r.join(';')).join('\n'), 'text/csv')
+    download(`liftly-peso-${todayISO()}.csv`, '﻿' + bwRows.map((r) => r.join(';')).join('\n'), 'text/csv')
   }
 
   async function importJSON(file: File) {

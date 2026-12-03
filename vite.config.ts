@@ -11,8 +11,8 @@ export default defineConfig(({ command }) => ({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Ferro – diario di palestra',
-        short_name: 'Ferro',
+        name: 'Liftly',
+        short_name: 'Liftly',
         description: 'Allenamenti, carichi, peso e progressi: il tuo diario di palestra.',
         lang: 'it',
         theme_color: '#191919',

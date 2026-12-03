@@ -28,14 +28,14 @@ export function DashboardPage() {
   const period = usePeriod(firstDate)
 
   if (!workouts || !bw) return null
-  const title = profile.name ? `Ciao ${profile.name}` : 'Ferro'
+  const title = profile.name ? `Ciao ${profile.name}` : 'Liftly'
 
   if (!workouts.length && !bw.length)
     return (
       <>
         <TopBar title={title} />
         <div className="card stack">
-          <h2>Benvenuto in Ferro!</h2>
+          <h2>Benvenuto in Liftly!</h2>
           <div className="muted">Per iniziare:</div>
           <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.8 }}>
             <li>

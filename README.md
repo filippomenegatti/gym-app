@@ -1,4 +1,4 @@
-# Ferro
+# Liftly
 
 Diario di palestra: web app installabile (PWA), funziona offline, nessun account.
 Più utenti sullo stesso dispositivo, ognuno con i propri dati.
