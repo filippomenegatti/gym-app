@@ -9,7 +9,7 @@ import { onLocalChange } from './store'
  */
 
 const GIST_FILE = 'gym-app-data.json'
-const GIST_DESC = 'Gym App – dati (non modificare a mano)'
+const GIST_DESC = 'Ferro – dati (non modificare a mano)'
 const LS_TOKEN = 'gym.sync.token'
 const LS_GIST = 'gym.sync.gistId'
 const LS_LAST = 'gym.sync.last'

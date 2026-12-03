@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { Segmented, TopBar } from '../components/ui'
-import { db, TABLES, type EffortScale, type Profile } from '../lib/db'
+import { db, LEGACY_USER, TABLES, type EffortScale, type Profile } from '../lib/db'
 import { isWorking } from '../lib/stats'
-import { DEFAULT_PROFILE, notify, save, useProfile } from '../lib/store'
+import { notify, save, useProfile, USER_COLORS } from '../lib/store'
+import { Avatar, UsersSection, userLabel } from '../components/Users'
 import { connect, disconnect, exportDump, mergeDump, syncNow, useSyncState, type Dump } from '../lib/sync'
 import { todayISO } from '../lib/util'
 
@@ -17,7 +18,7 @@ function download(name: string, content: string, type: string) {
 
 export function SettingsPage() {
   const profile = useProfile()
-  const setProfile = (patch: Partial<Profile>) => save<Profile>('profile', { ...DEFAULT_PROFILE, ...profile, ...patch })
+  const setProfile = (patch: Partial<Profile>) => save<Profile>('profile', { ...profile, ...patch })
   const [name, setName] = useState<string | null>(null)
 
   return (
@@ -25,7 +26,10 @@ export function SettingsPage() {
       <TopBar title="Impostazioni" />
       <div className="stack">
         <section className="card stack">
-          <h2>Profilo</h2>
+          <div className="row">
+            <Avatar user={profile} size={36} />
+            <h2 style={{ margin: 0 }}>Profilo di {userLabel(profile)}</h2>
+          </div>
           <label className="field">
             <span>Nome</span>
             <input
@@ -38,6 +42,21 @@ export function SettingsPage() {
               }}
             />
           </label>
+          <div className="field">
+            <span>Colore</span>
+            <div className="row">
+              {Array.from({ length: USER_COLORS }, (_, c) => (
+                <button
+                  key={c}
+                  className={`color-dot${(profile.color ?? 0) === c ? ' on' : ''}`}
+                  style={{ background: `var(--avatar-${c})` }}
+                  aria-label={`Colore ${c + 1}`}
+                  aria-pressed={(profile.color ?? 0) === c}
+                  onClick={() => setProfile({ color: c })}
+                />
+              ))}
+            </div>
+          </div>
           <div className="field">
             <span>Intensità per serie</span>
             <Segmented<EffortScale>
@@ -55,10 +74,11 @@ export function SettingsPage() {
           </div>
         </section>
 
+        <UsersSection />
         <SyncSection />
         <BackupSection />
 
-        <div className="small muted center">Gym App · i dati restano sul tuo dispositivo{useSyncState().configured ? ' e nel tuo Gist privato' : ''}</div>
+        <div className="small muted center">Ferro · i dati restano sul tuo dispositivo{useSyncState().configured ? ' e nel tuo Gist privato' : ''}</div>
       </div>
     </>
   )
@@ -115,7 +135,7 @@ function SyncSection() {
                 GitHub → Fine-grained token
               </a>
             </li>
-            <li>Nome: "Gym App", scadenza a piacere (anche "No expiration")</li>
+            <li>Nome: "Ferro", scadenza a piacere (anche "No expiration")</li>
             <li>
               In <b>Permissions → Account permissions</b> imposta <b>Gists: Read and write</b> (nient'altro)
             </li>
@@ -147,28 +167,30 @@ function BackupSection() {
   const [msg, setMsg] = useState('')
 
   async function exportJSON() {
-    download(`gym-backup-${todayISO()}.json`, JSON.stringify(await exportDump(), null, 1), 'application/json')
+    download(`ferro-backup-${todayISO()}.json`, JSON.stringify(await exportDump(), null, 1), 'application/json')
   }
 
   async function exportCSV() {
-    const [workouts, exercises, bws] = await Promise.all([db.workouts.toArray(), db.exercises.toArray(), db.bodyWeights.toArray()])
+    const [workouts, exercises, bws, users] = await Promise.all([db.workouts.toArray(), db.exercises.toArray(), db.bodyWeights.toArray(), db.profile.toArray()])
     const exMap = new Map(exercises.map((e) => [e.id, e]))
+    const userName = (id?: string) => users.find((u) => u.id === (id ?? LEGACY_USER))?.name ?? ''
+    const liveUser = (id?: string) => !users.find((u) => u.id === (id ?? LEGACY_USER))?.deleted
     const esc = (v: unknown) => {
       const s = v == null ? '' : String(v)
       return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     }
     const num = (n: number | null) => (n == null ? '' : String(n).replace('.', ','))
-    const rows = [['data', 'allenamento', 'esercizio', 'gruppo', 'serie', 'kg', 'ripetizioni', 'rpe', 'rir', 'riscaldamento', 'cedimento', 'dropset', 'superserie', 'note']]
-    for (const w of workouts.filter((w) => !w.deleted).sort((a, b) => a.date.localeCompare(b.date)))
+    const rows = [['utente', 'data', 'allenamento', 'esercizio', 'gruppo', 'serie', 'kg', 'ripetizioni', 'rpe', 'rir', 'riscaldamento', 'cedimento', 'dropset', 'superserie', 'note']]
+    for (const w of workouts.filter((w) => !w.deleted && liveUser(w.userId)).sort((a, b) => a.date.localeCompare(b.date)))
       for (const we of w.exercises)
         we.sets.forEach((s, i) => {
           if (!isWorking(s) && !s.warmup) return
           const ex = exMap.get(we.exerciseId)
-          rows.push([w.date, w.name, ex?.name ?? '', ex?.muscleGroup ?? '', String(i + 1), num(s.weight), num(s.reps), num(s.rpe), num(s.rir), s.warmup ? 'sì' : '', s.failure ? 'sì' : '', s.dropset ? 'sì' : '', we.superset, s.notes])
+          rows.push([userName(w.userId), w.date, w.name, ex?.name ?? '', ex?.muscleGroup ?? '', String(i + 1), num(s.weight), num(s.reps), num(s.rpe), num(s.rir), s.warmup ? 'sì' : '', s.failure ? 'sì' : '', s.dropset ? 'sì' : '', we.superset, s.notes])
         })
-    download(`gym-serie-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(esc).join(';')).join('\n'), 'text/csv')
-    const bwRows = [['data', 'peso_kg'], ...bws.filter((b) => !b.deleted).sort((a, b) => a.date.localeCompare(b.date)).map((b) => [b.date, num(b.weight)])]
-    download(`gym-peso-${todayISO()}.csv`, '﻿' + bwRows.map((r) => r.join(';')).join('\n'), 'text/csv')
+    download(`ferro-serie-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(esc).join(';')).join('\n'), 'text/csv')
+    const bwRows = [['utente', 'data', 'peso_kg'], ...bws.filter((b) => !b.deleted && liveUser(b.userId)).sort((a, b) => a.date.localeCompare(b.date)).map((b) => [esc(userName(b.userId)), b.date, num(b.weight)])]
+    download(`ferro-peso-${todayISO()}.csv`, '﻿' + bwRows.map((r) => r.join(';')).join('\n'), 'text/csv')
   }
 
   async function importJSON(file: File) {
@@ -221,7 +243,7 @@ function BackupSection() {
       />
       {msg && <div className="small muted">{msg}</div>}
       <button className="btn danger" onClick={wipe}>
-        Elimina tutti i dati
+        Elimina tutti i dati (di tutti gli utenti)
       </button>
     </section>
   )

@@ -836,3 +836,34 @@ table.data td {
   border: 1px solid var(--border);
   color: var(--text-primary);
 }
+
+/* users */
+:root {
+  --avatar-0: #257de0;
+  --avatar-1: #e0582a;
+  --avatar-2: #00967a;
+  --avatar-3: #6a4ce2;
+  --avatar-4: #d0377a;
+  --avatar-5: #b07800;
+}
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+}
+.color-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.color-dot.on {
+  border-color: var(--text-primary);
+}

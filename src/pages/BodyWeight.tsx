@@ -4,9 +4,9 @@ import { IconPlus, IconTrash } from '../components/Icons'
 import { NumInput } from '../components/NumInput'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
 import { Empty, Modal, Tile, TopBar } from '../components/ui'
-import { db, type BodyWeight } from '../lib/db'
+import type { BodyWeight } from '../lib/db'
 import { inPeriod, movingAverage } from '../lib/stats'
-import { remove, save, useBodyWeights } from '../lib/store'
+import { bodyWeightOn, remove, save, useBodyWeights } from '../lib/store'
 import { addDays, fmtDate, fmtKg, fmtNum, todayISO, uid } from '../lib/util'
 
 export function BodyWeightPage() {
@@ -95,7 +95,7 @@ function WeightForm({ initial, last, onClose }: { initial?: BodyWeight; last: nu
     e.preventDefault()
     if (!weight || weight <= 0) return
     // One entry per day: entering a date that already has a weight replaces it.
-    const same = initial ? undefined : (await db.bodyWeights.where('date').equals(date).toArray()).find((b) => !b.deleted)
+    const same = initial ? undefined : await bodyWeightOn(date)
     await save<BodyWeight>('bodyWeights', { id: initial?.id ?? same?.id ?? uid(), updatedAt: 0, date, weight })
     onClose()
   }

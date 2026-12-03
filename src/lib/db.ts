@@ -9,12 +9,25 @@ export interface Base {
 
 export type EffortScale = 'rpe' | 'rir' | 'none'
 
+/** One record per user (the table keeps its historical name "profile"). */
 export interface Profile extends Base {
   name: string
   effortScale: EffortScale
+  /** Avatar color index. */
+  color?: number
 }
 
-export interface Exercise extends Base {
+/**
+ * Records created before multi-user support have no userId:
+ * they belong to the original user, whose profile id is "profile".
+ */
+export const LEGACY_USER = 'profile'
+
+export interface Owned extends Base {
+  userId?: string
+}
+
+export interface Exercise extends Owned {
   name: string
   muscleGroup: string
   equipment: string
@@ -23,7 +36,7 @@ export interface Exercise extends Base {
   bodyweight: boolean
 }
 
-export interface BodyWeight extends Base {
+export interface BodyWeight extends Owned {
   date: string // YYYY-MM-DD
   weight: number
 }
@@ -51,7 +64,7 @@ export interface WorkoutExercise {
   sets: SetEntry[]
 }
 
-export interface Workout extends Base {
+export interface Workout extends Owned {
   date: string // YYYY-MM-DD
   name: string
   templateId: string | null
@@ -68,7 +81,7 @@ export interface TemplateExercise {
   notes: string
 }
 
-export interface Template extends Base {
+export interface Template extends Owned {
   name: string
   notes: string
   exercises: TemplateExercise[]

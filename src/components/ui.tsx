@@ -1,6 +1,9 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { NavLink, useNavigate } from 'react-router-dom'
+import { useProfile } from '../lib/store'
 import { useSyncState } from '../lib/sync'
+import { Avatar, UserSwitcher, userLabel } from './Users'
 import { IconBack, IconClose, IconDumbbell, IconHome, IconList, IconScale, IconSettings } from './Icons'
 
 export function TopBar({ title, back, actions }: { title: string; back?: boolean | string; actions?: ReactNode }) {
@@ -19,7 +22,21 @@ export function TopBar({ title, back, actions }: { title: string; back?: boolean
       <h1>{title}</h1>
       {actions}
       <SyncIndicator />
+      <UserButton />
     </header>
+  )
+}
+
+function UserButton() {
+  const profile = useProfile()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button className="icon-btn" aria-label={`Utente: ${userLabel(profile)}. Cambia utente`} title="Cambia utente" onClick={() => setOpen(true)}>
+        <Avatar user={profile} size={30} />
+      </button>
+      {open && <UserSwitcher onClose={() => setOpen(false)} />}
+    </>
   )
 }
 
@@ -75,7 +92,8 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
       document.body.style.overflow = prev
     }
   }, [onClose])
-  return (
+  // Portal: a modal opened from the sticky top bar must not be trapped in its stacking context.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
@@ -86,7 +104,8 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

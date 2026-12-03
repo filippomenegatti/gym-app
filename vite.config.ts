@@ -11,9 +11,9 @@ export default defineConfig(({ command }) => ({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Gym App',
-        short_name: 'Gym',
-        description: 'Diario di allenamento personale',
+        name: 'Ferro – diario di palestra',
+        short_name: 'Ferro',
+        description: 'Allenamenti, carichi, peso e progressi: il tuo diario di palestra.',
         lang: 'it',
         theme_color: '#191919',
         background_color: '#0f0f10',

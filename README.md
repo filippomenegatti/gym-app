@@ -1,9 +1,12 @@
-# Gym App
+# Ferro
 
-Diario di allenamento personale: web app installabile (PWA), funziona offline, nessun account.
+Diario di palestra: web app installabile (PWA), funziona offline, nessun account.
+Più utenti sullo stesso dispositivo, ognuno con i propri dati.
 
 ## Funzioni
 
+- **Utenti**: crei più utenti (senza password) e passi dall'uno all'altro dall'avatar in alto.
+  Esercizi, allenamenti, schede, peso, statistiche e impostazioni sono separati per utente.
 - **Esercizi / macchinari**: li crei tu con il "+" (nome, gruppo muscolare, attrezzo, note, corpo libero).
 - **Allenamenti**: liberi, da una **scheda**, oppure **ripetendo** un allenamento passato scelto per giorno.
   Per ogni serie: kg, ripetizioni, RPE o RIR, note e flag **R** riscaldamento · **C** cedimento · **D** drop set.
