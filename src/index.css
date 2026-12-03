@@ -559,12 +559,13 @@ table.data th {
 }
 .set-row {
   display: grid;
-  grid-template-columns: 26px 1fr 1fr 1fr auto;
+  /* last column = 3 flag buttons (3 × 28px + 2 × 3px gap), fixed so header and rows line up */
+  grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 90px;
   gap: 6px;
   align-items: center;
 }
 .set-row.no-effort {
-  grid-template-columns: 26px 1fr 1fr auto;
+  grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr) 90px;
 }
 .set-row.head {
   font-size: 0.72rem;
