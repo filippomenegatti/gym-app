@@ -1,0 +1,125 @@
+import { useEffect, type ReactNode } from 'react'
+import { NavLink, useNavigate } from 'react-router-dom'
+import { useSyncState } from '../lib/sync'
+import { IconBack, IconClose, IconDumbbell, IconHome, IconList, IconScale, IconSettings } from './Icons'
+
+export function TopBar({ title, back, actions }: { title: string; back?: boolean | string; actions?: ReactNode }) {
+  const nav = useNavigate()
+  return (
+    <header className="topbar">
+      {back && (
+        <button
+          className="icon-btn"
+          aria-label="Indietro"
+          onClick={() => (typeof back === 'string' ? nav(back) : nav(-1))}
+        >
+          <IconBack />
+        </button>
+      )}
+      <h1>{title}</h1>
+      {actions}
+      <SyncIndicator />
+    </header>
+  )
+}
+
+function SyncIndicator() {
+  const s = useSyncState()
+  const nav = useNavigate()
+  if (!s.configured) return null
+  const label =
+    s.status === 'syncing'
+      ? 'Sincronizzazione…'
+      : s.status === 'error'
+        ? `Errore di sincronizzazione: ${s.error}`
+        : s.status === 'offline'
+          ? 'Offline: sincronizzerò appena torni online'
+          : 'Sincronizzato'
+  return (
+    <button className="icon-btn" title={label} aria-label={label} onClick={() => nav('/impostazioni')}>
+      <span className={`sync-dot ${s.status}`} />
+    </button>
+  )
+}
+
+export function TabBar() {
+  const tabs = [
+    { to: '/', label: 'Dashboard', icon: <IconHome />, end: true },
+    { to: '/allenamenti', label: 'Allenamenti', icon: <IconDumbbell /> },
+    { to: '/esercizi', label: 'Esercizi', icon: <IconList /> },
+    { to: '/peso', label: 'Peso', icon: <IconScale /> },
+    { to: '/impostazioni', label: 'Impostazioni', icon: <IconSettings /> },
+  ]
+  return (
+    <div className="tabbar">
+      <nav>
+        {tabs.map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.end}>
+            {t.icon}
+            {t.label}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  )
+}
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [onClose])
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" aria-label="Chiudi" onClick={onClose}>
+            <IconClose />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function Tile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="tile">
+      <div className="label">{label}</div>
+      <div className="value">{value}</div>
+      {sub != null && <div className="sub">{sub}</div>}
+    </div>
+  )
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <div className="segmented" role="tablist">
+      {options.map((o) => (
+        <button key={o.value} role="tab" aria-selected={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>
+}

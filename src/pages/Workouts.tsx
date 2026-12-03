@@ -1,0 +1,209 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { IconChevron, IconPlus } from '../components/Icons'
+import { Empty, Modal, Segmented, TopBar } from '../components/ui'
+import type { Template, Workout } from '../lib/db'
+import { workoutSummary } from '../lib/stats'
+import { save, useBodyWeights, useExerciseMap, useTemplates, useWorkouts } from '../lib/store'
+import { createEmptyWorkout, createFromTemplate, repeatWorkout } from '../lib/workouts'
+import { fmtDate, fmtNum, todayISO, uid } from '../lib/util'
+
+export function WorkoutsPage() {
+  const [tab, setTab] = useState<'history' | 'templates'>(() => (sessionStorage.getItem('gym.wtab') as 'history') || 'history')
+  const [newOpen, setNewOpen] = useState(false)
+  const nav = useNavigate()
+  const changeTab = (t: 'history' | 'templates') => {
+    sessionStorage.setItem('gym.wtab', t)
+    setTab(t)
+  }
+
+  async function newTemplate() {
+    const t: Template = { id: uid(), updatedAt: 0, name: 'Nuova scheda', notes: '', exercises: [] }
+    await save('templates', t)
+    nav(`/schede/${t.id}`)
+  }
+
+  return (
+    <>
+      <TopBar title="Allenamenti" />
+      <div className="stack">
+        <Segmented
+          value={tab}
+          onChange={changeTab}
+          options={[
+            { value: 'history', label: 'Storico' },
+            { value: 'templates', label: 'Schede' },
+          ]}
+        />
+        {tab === 'history' ? <History /> : <Templates />}
+      </div>
+      <button className="fab" aria-label={tab === 'history' ? 'Nuovo allenamento' : 'Nuova scheda'} onClick={() => (tab === 'history' ? setNewOpen(true) : newTemplate())}>
+        <IconPlus />
+      </button>
+      {newOpen && <NewWorkoutModal onClose={() => setNewOpen(false)} />}
+    </>
+  )
+}
+
+function History() {
+  const workouts = useWorkouts()
+  const exMap = useExerciseMap()
+  const bw = useBodyWeights() ?? []
+  if (!workouts) return null
+  if (!workouts.length) return <Empty>Nessun allenamento registrato.<br />Premi + per iniziare.</Empty>
+  const byMonth = new Map<string, Workout[]>()
+  for (const w of workouts) {
+    const k = w.date.slice(0, 7)
+    byMonth.set(k, [...(byMonth.get(k) ?? []), w])
+  }
+  return (
+    <>
+      {[...byMonth].map(([month, ws]) => (
+        <div key={month}>
+          <div className="group-label">
+            {new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric' }).format(new Date(month + '-01T00:00'))} · {ws.length}
+          </div>
+          <div className="list">
+            {ws.map((w) => {
+              const s = workoutSummary(w, exMap, bw)
+              const names = w.exercises.map((e) => exMap.get(e.exerciseId)?.name ?? '?')
+              return (
+                <Link key={w.id} to={`/allenamenti/${w.id}`} className="list-item">
+                  <div className="grow">
+                    <div className="list-title">{w.name || fmtDate(w.date)}</div>
+                    <div className="small muted">
+                      {w.name ? `${fmtDate(w.date)} · ` : ''}
+                      {s.exercises} esercizi · {s.sets} serie · {fmtNum(s.volume, 0)} kg
+                    </div>
+                    {names.length > 0 && <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{names.join(', ')}</div>}
+                  </div>
+                  <IconChevron />
+                </Link>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </>
+  )
+}
+
+function Templates() {
+  const templates = useTemplates()
+  const exMap = useExerciseMap()
+  if (!templates) return null
+  if (!templates.length)
+    return (
+      <Empty>
+        Nessuna scheda.
+        <br />
+        Premi + per crearne una, oppure salva un allenamento come scheda.
+      </Empty>
+    )
+  return (
+    <div className="list">
+      {templates.map((t) => (
+        <Link key={t.id} to={`/schede/${t.id}`} className="list-item">
+          <div className="grow">
+            <div className="list-title">{t.name}</div>
+            <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {t.exercises.length} esercizi{t.exercises.length ? ' · ' : ''}
+              {t.exercises.map((e) => exMap.get(e.exerciseId)?.name ?? '?').join(', ')}
+            </div>
+          </div>
+          <IconChevron />
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+export function NewWorkoutModal({ onClose }: { onClose: () => void }) {
+  const nav = useNavigate()
+  const templates = useTemplates() ?? []
+  const workouts = useWorkouts() ?? []
+  const exMap = useExerciseMap()
+  const [mode, setMode] = useState<'menu' | 'template' | 'repeat'>('menu')
+  const [date, setDate] = useState(todayISO())
+  const [repeatDate, setRepeatDate] = useState('')
+
+  const go = async (p: Promise<string>) => {
+    const id = await p
+    onClose()
+    nav(`/allenamenti/${id}`)
+  }
+
+  const workoutDates = new Set(workouts.map((w) => w.date))
+  const candidates = repeatDate ? workouts.filter((w) => w.date === repeatDate) : workouts.slice(0, 15)
+
+  return (
+    <Modal title="Nuovo allenamento" onClose={onClose}>
+      <div className="stack">
+        <label className="field">
+          <span>Data</span>
+          <input className="input" type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        </label>
+
+        {mode === 'menu' && (
+          <>
+            <button className="btn primary block" onClick={() => go(createEmptyWorkout(date))}>
+              Allenamento libero
+            </button>
+            <button className="btn block" onClick={() => setMode('template')} disabled={!templates.length}>
+              Da una scheda{!templates.length && ' (nessuna scheda)'}
+            </button>
+            <button className="btn block" onClick={() => setMode('repeat')} disabled={!workouts.length}>
+              Ripeti un allenamento
+            </button>
+          </>
+        )}
+
+        {mode === 'template' && (
+          <>
+            <div className="group-label">Scegli la scheda</div>
+            <div className="list">
+              {templates.map((t) => (
+                <button key={t.id} className="list-item" onClick={() => go(createFromTemplate(t, date))}>
+                  <div className="grow">
+                    <div className="list-title">{t.name}</div>
+                    <div className="small muted">{t.exercises.length} esercizi</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <button className="btn ghost" onClick={() => setMode('menu')}>
+              Indietro
+            </button>
+          </>
+        )}
+
+        {mode === 'repeat' && (
+          <>
+            <label className="field">
+              <span>Giorno da ripetere</span>
+              <input className="input" type="date" value={repeatDate} max={todayISO()} onChange={(e) => setRepeatDate(e.target.value)} />
+            </label>
+            {repeatDate && !workoutDates.has(repeatDate) && <div className="muted small">Nessun allenamento in quel giorno.</div>}
+            {!repeatDate && <div className="group-label">Oppure scegli tra i più recenti</div>}
+            <div className="list">
+              {candidates.map((w) => (
+                <button key={w.id} className="list-item" onClick={() => go(repeatWorkout(w, date))}>
+                  <div className="grow">
+                    <div className="list-title">{w.name || fmtDate(w.date)}</div>
+                    <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {w.name ? `${fmtDate(w.date)} · ` : ''}
+                      {w.exercises.map((e) => exMap.get(e.exerciseId)?.name ?? '?').join(', ') || 'vuoto'}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <button className="btn ghost" onClick={() => setMode('menu')}>
+              Indietro
+            </button>
+          </>
+        )}
+      </div>
+    </Modal>
+  )
+}
