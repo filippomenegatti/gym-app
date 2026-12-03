@@ -135,8 +135,8 @@ export function DashboardPage() {
           )}
         </div>
 
-        <ChartCard title="Calendario allenamenti" sub="ultime 26 settimane · colore = serie allenanti">
-          <TrainingHeatmap workouts={workouts} setsByWorkout={new Map([...summaries].map(([id, s]) => [id, s.sets]))} />
+        <ChartCard title="Calendario allenamenti" sub={`${fmtShortYear(p.from)} – ${fmtShortYear(p.to)} · colore = serie allenanti del giorno`}>
+          <TrainingHeatmap workouts={workouts} period={p} setsByWorkout={new Map([...summaries].map(([id, s]) => [id, s.sets]))} />
         </ChartCard>
 
         {inP.length === 0 ? (
