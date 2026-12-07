@@ -867,3 +867,85 @@ table.data td {
 .color-dot.on {
   border-color: var(--text-primary);
 }
+
+/* weekly sets per muscle group */
+.ms {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ms-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 30%) 1fr 92px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+.ms-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-track {
+  position: relative;
+  height: 18px;
+}
+.ms-band {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  background: var(--surface-2);
+  border-left: 1px dashed var(--text-secondary);
+  border-right: 1px dashed var(--text-secondary);
+}
+.ms-bar {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  bottom: 3px;
+  min-width: 2px;
+  background: var(--series-1);
+  border-radius: 0 4px 4px 0;
+}
+.ms-val {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.ms-status {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+.ms-status.in {
+  color: var(--good);
+}
+.ms-axis {
+  margin-top: -2px;
+}
+.ms-ticks {
+  height: 12px;
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+.ms-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.ms-ticks span:first-child {
+  transform: none;
+}
+.ms-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.ms-legend-band {
+  width: 18px;
+  height: 10px;
+  background: var(--surface-2);
+  border-left: 1px dashed var(--text-secondary);
+  border-right: 1px dashed var(--text-secondary);
+}

@@ -93,7 +93,7 @@ function Editor({ initial }: { initial: Workout }) {
           </div>
           {showNotes && <textarea className="input" placeholder="Note sull'allenamento" value={w.notes} onChange={(e) => update((w) => ({ ...w, notes: e.target.value }))} />}
           <div className="small muted">
-            {summary.exercises} esercizi · {summary.sets} serie · {summary.reps} rip. · {fmtNum(summary.volume, 0)} kg di volume
+            {summary.exercises} esercizi · {summary.sets} serie allenanti · {summary.reps} ripetizioni
           </div>
         </div>
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { BarsChart, ChartCard } from '../components/Charts'
 import { TrainingHeatmap } from '../components/Heatmap'
+import { bandStatus, MuscleSets, SET_BAND } from '../components/MuscleSets'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
 import { Empty, Tile, TopBar } from '../components/ui'
 import {
@@ -60,20 +61,18 @@ export function DashboardPage() {
   const summaries = new Map(workouts.map((w) => [w.id, workoutSummary(w, exMap, bw)]))
   const sum = (f: (s: ReturnType<typeof workoutSummary>) => number) => inP.reduce((a, w) => a + f(summaries.get(w.id)!), 0)
   const totalSets = sum((s) => s.sets)
-  const totalVolume = sum((s) => s.volume)
   const weeks = Math.max(1, (daysBetween(p.from, p.to) + 1) / 7)
   const latestBW = bw[bw.length - 1]
   const bwStart = bodyWeightAt(bw, p.from)
 
   // Weekly series
   const weekKeys = weeksIn(p)
-  const perWeek = new Map(weekKeys.map((k) => [k, { n: 0, vol: 0, sets: 0 }]))
+  const perWeek = new Map(weekKeys.map((k) => [k, { n: 0, sets: 0 }]))
   for (const w of inP) {
     const k = perWeek.get(weekStart(w.date))
     if (!k) continue
     const s = summaries.get(w.id)!
     k.n++
-    k.vol += s.volume
     k.sets += s.sets
   }
   const weekly = weekKeys.map((k) => ({ name: fmtShort(k), title: `Settimana del ${fmtShortYear(k)}`, ...perWeek.get(k)! }))
@@ -86,7 +85,13 @@ export function DashboardPage() {
       const n = we.sets.filter(isWorking).length
       if (n) groupSets.set(g, (groupSets.get(g) ?? 0) + n)
     }
-  const groups = [...groupSets].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
+  // Every group the user trains shows up, even at 0 sets: that's exactly what to notice.
+  for (const e of exMap.values()) if (!e.deleted && e.muscleGroup && !groupSets.has(e.muscleGroup)) groupSets.set(e.muscleGroup, 0)
+  const groups = [...groupSets]
+    .map(([name, total]) => ({ name, total, perWeek: total / weeks }))
+    .sort((a, b) => b.perWeek - a.perWeek || a.name.localeCompare(b.name, 'it'))
+  const inBand = groups.filter((g) => g.name !== 'Senza gruppo' && bandStatus(g.perWeek) === 'in').length
+  const namedGroups = groups.filter((g) => g.name !== 'Senza gruppo').length
 
   // Progress per exercise in the period
   const exIds = new Set(inP.flatMap((w) => w.exercises.map((e) => e.exerciseId)))
@@ -110,8 +115,9 @@ export function DashboardPage() {
     .filter((x) => x.sessions > 0)
     .sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name, 'it'))
 
+  // Session-volume records only make sense on the exercise page.
   const prs = prHistory(workouts, exMap, bw)
-    .filter((r) => inPeriod(r.date, p))
+    .filter((r) => r.kind !== 'volume' && inPeriod(r.date, p))
     .reverse()
     .slice(0, 10)
 
@@ -123,8 +129,10 @@ export function DashboardPage() {
 
         <div className="tiles">
           <Tile label="Allenamenti" value={inP.length} sub={`${fmtNum(inP.length / weeks)} a settimana`} />
-          <Tile label="Serie allenanti" value={fmtNum(totalSets, 0)} sub={inP.length ? `${fmtNum(totalSets / inP.length)} per allenamento` : undefined} />
-          <Tile label="Volume totale" value={`${fmtNum(totalVolume / 1000)} t`} sub={inP.length ? `${fmtNum(totalVolume / inP.length, 0)} kg per allenamento` : undefined} />
+          <Tile label="Serie allenanti" value={fmtNum(totalSets, 0)} sub={`${fmtNum(totalSets / weeks)} a settimana`} />
+          {namedGroups > 0 && (
+            <Tile label="Muscoli in fascia" value={`${inBand} su ${namedGroups}`} sub={`${SET_BAND[0]}–${SET_BAND[1]} serie a settimana`} />
+          )}
           <Tile label="Costanza" value={`${weekStreak(workouts)} sett.`} sub="consecutive con almeno un allenamento" />
           {latestBW && (
             <Tile
@@ -143,17 +151,17 @@ export function DashboardPage() {
           <Empty>Nessun allenamento nel periodo selezionato.</Empty>
         ) : (
           <>
-            <ChartCard title="Volume settimanale" sub="kg sollevati (ripetizioni × kg) per settimana">
-              <BarsChart data={weekly.map((w) => ({ name: w.name, title: w.title, value: w.vol }))} unit="kg" label="Volume" />
+            {groups.length > 0 && (
+              <ChartCard title="Serie a settimana per gruppo muscolare" sub="media nel periodo, serie di riscaldamento escluse">
+                <MuscleSets rows={groups} />
+              </ChartCard>
+            )}
+            <ChartCard title="Serie allenanti per settimana">
+              <BarsChart data={weekly.map((w) => ({ name: w.name, title: w.title, value: w.sets }))} unit="serie" label="Serie" />
             </ChartCard>
             <ChartCard title="Allenamenti per settimana">
               <BarsChart data={weekly.map((w) => ({ name: w.name, title: w.title, value: w.n }))} unit="" label="Allenamenti" height={160} />
             </ChartCard>
-            {groups.length > 0 && (
-              <ChartCard title="Serie per gruppo muscolare" sub={`totale nel periodo · media ${fmtNum(totalSets / weeks)} serie a settimana`}>
-                <BarsChart data={groups} unit="serie" label="Serie" horizontal />
-              </ChartCard>
-            )}
 
             <section className="card">
               <h2>Progressi per esercizio</h2>

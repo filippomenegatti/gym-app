@@ -6,7 +6,7 @@ import type { Template, Workout } from '../lib/db'
 import { workoutSummary } from '../lib/stats'
 import { save, useBodyWeights, useExerciseMap, useTemplates, useWorkouts } from '../lib/store'
 import { createEmptyWorkout, createFromTemplate, repeatWorkout } from '../lib/workouts'
-import { fmtDate, fmtNum, todayISO, uid } from '../lib/util'
+import { fmtDate, todayISO, uid } from '../lib/util'
 
 export function WorkoutsPage() {
   const [tab, setTab] = useState<'history' | 'templates'>(() => (sessionStorage.getItem('gym.wtab') as 'history') || 'history')
@@ -73,7 +73,7 @@ function History() {
                     <div className="list-title">{w.name || fmtDate(w.date)}</div>
                     <div className="small muted">
                       {w.name ? `${fmtDate(w.date)} · ` : ''}
-                      {s.exercises} esercizi · {s.sets} serie · {fmtNum(s.volume, 0)} kg
+                      {s.exercises} esercizi · {s.sets} serie · {s.reps} rip.
                     </div>
                     {names.length > 0 && <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{names.join(', ')}</div>}
                   </div>
