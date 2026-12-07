@@ -6,6 +6,7 @@ import { IconEdit } from '../components/Icons'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
 import { Empty, Tile, TopBar } from '../components/ui'
 import { exerciseSessions, inPeriod, isWorking } from '../lib/stats'
+import { secondaryGroups } from '../lib/db'
 import { remove, useBodyWeights, useExerciseMap, useWorkouts } from '../lib/store'
 import { fmtDate, fmtKg, fmtNum, fmtShortYear } from '../lib/util'
 
@@ -72,7 +73,13 @@ export function ExerciseDetailPage() {
       />
       <div className="stack">
         <div className="row wrap">
-          {ex.muscleGroup && <span className="chip">{ex.muscleGroup}</span>}
+          {ex.muscleGroup && <span className="chip">{ex.muscleGroup}{secondaryGroups(ex).length ? ' (principale)' : ''}</span>}
+          {secondaryGroups(ex).map((g) => (
+            <span key={g} className="chip">
+              {g} (secondario)
+            </span>
+          ))}
+          {ex.compound && <span className="chip">multiarticolare</span>}
           {ex.equipment && <span className="chip">{ex.equipment}</span>}
           {!!ex.baseWeight && <span className="chip">peso a vuoto {fmtNum(ex.baseWeight)} kg</span>}
           {ex.bodyweight && <span className="chip">corpo libero: carico = peso corporeo + kg</span>}

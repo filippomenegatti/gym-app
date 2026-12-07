@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Exercise } from '../lib/db'
+import { secondaryGroups, type Exercise } from '../lib/db'
 import { useExercises } from '../lib/store'
 import { ExerciseForm } from './ExerciseForm'
 import { IconPlus } from './Icons'
@@ -11,7 +11,7 @@ export function ExercisePicker({ onPick, onClose }: { onPick: (ex: Exercise) => 
   const [creating, setCreating] = useState(false)
   const needle = q.trim().toLowerCase()
   const list = (all ?? []).filter(
-    (e) => !needle || e.name.toLowerCase().includes(needle) || e.muscleGroup.toLowerCase().includes(needle),
+    (e) => !needle || e.name.toLowerCase().includes(needle) || [e.muscleGroup, ...secondaryGroups(e)].some((g) => g.toLowerCase().includes(needle)),
   )
 
   if (creating)
@@ -46,7 +46,7 @@ export function ExercisePicker({ onPick, onClose }: { onPick: (ex: Exercise) => 
               >
                 <div className="grow">
                   <div className="list-title">{e.name}</div>
-                  <div className="small muted">{[e.muscleGroup, e.equipment].filter(Boolean).join(' · ') || '—'}</div>
+                  <div className="small muted">{[[e.muscleGroup, ...secondaryGroups(e)].filter(Boolean).join(' + '), e.equipment].filter(Boolean).join(' · ') || '—'}</div>
                 </div>
               </button>
             ))}

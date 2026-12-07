@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { BarsChart, ChartCard } from '../components/Charts'
 import { TrainingHeatmap } from '../components/Heatmap'
+import { secondaryGroups, SECONDARY_SET_WEIGHT } from '../lib/db'
 import { bandStatus, MuscleSets, SET_BAND } from '../components/MuscleSets'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
 import { Empty, Tile, TopBar } from '../components/ui'
@@ -77,16 +78,20 @@ export function DashboardPage() {
   }
   const weekly = wins.map((win, i) => ({ name: fmtShort(win.to), title: `${fmtShort(win.from)} – ${fmtShortYear(win.to)}`, ...perWin[i] }))
 
-  // Sets per muscle group
+  // Sets per muscle group: 1 for the primary group, 0.5 for each secondary group (multi-joint)
   const groupSets = new Map<string, number>()
+  const add = (g: string, n: number) => groupSets.set(g, (groupSets.get(g) ?? 0) + n)
   for (const w of inP)
     for (const we of w.exercises) {
-      const g = exMap.get(we.exerciseId)?.muscleGroup || 'Senza gruppo'
+      const ex = exMap.get(we.exerciseId)
       const n = we.sets.filter(isWorking).length
-      if (n) groupSets.set(g, (groupSets.get(g) ?? 0) + n)
+      if (!n) continue
+      add(ex?.muscleGroup || 'Senza gruppo', n)
+      for (const g of secondaryGroups(ex)) add(g, n * SECONDARY_SET_WEIGHT)
     }
   // Every group the user trains shows up, even at 0 sets: that's exactly what to notice.
-  for (const e of exMap.values()) if (!e.deleted && e.muscleGroup && !groupSets.has(e.muscleGroup)) groupSets.set(e.muscleGroup, 0)
+  for (const e of exMap.values())
+    if (!e.deleted) for (const g of [e.muscleGroup, ...secondaryGroups(e)]) if (g && !groupSets.has(g)) groupSets.set(g, 0)
   const groups = [...groupSets]
     .map(([name, total]) => ({ name, total, perWeek: total / weeks }))
     .sort((a, b) => b.perWeek - a.perWeek || a.name.localeCompare(b.name, 'it'))
@@ -152,7 +157,7 @@ export function DashboardPage() {
         ) : (
           <>
             {groups.length > 0 && (
-              <ChartCard title="Serie a settimana per gruppo muscolare" sub="media nel periodo, serie di riscaldamento escluse">
+              <ChartCard title="Serie a settimana per gruppo muscolare" sub="media nel periodo · riscaldamento escluso · per i multiarticolari i gruppi secondari contano mezza serie">
                 <MuscleSets rows={groups} />
               </ChartCard>
             )}

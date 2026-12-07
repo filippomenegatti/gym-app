@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ExerciseForm } from '../components/ExerciseForm'
 import { IconChevron, IconPlus } from '../components/Icons'
 import { Empty, TopBar } from '../components/ui'
-import type { Exercise } from '../lib/db'
+import { secondaryGroups, type Exercise } from '../lib/db'
 import { useExercises, useWorkouts } from '../lib/store'
 import { fmtShortYear } from '../lib/util'
 
@@ -17,7 +17,7 @@ export function ExercisesPage() {
   for (const w of workouts) for (const e of w.exercises) if (!lastDone.has(e.exerciseId)) lastDone.set(e.exerciseId, w.date)
 
   const needle = q.trim().toLowerCase()
-  const list = (exercises ?? []).filter((e) => !needle || [e.name, e.muscleGroup, e.equipment].some((x) => x.toLowerCase().includes(needle)))
+  const list = (exercises ?? []).filter((e) => !needle || [e.name, e.muscleGroup, e.equipment, ...secondaryGroups(e)].some((x) => x.toLowerCase().includes(needle)))
   const groups = new Map<string, Exercise[]>()
   for (const e of list) {
     const g = e.muscleGroup || 'Senza gruppo'
@@ -46,7 +46,7 @@ export function ExercisesPage() {
                   <div className="grow">
                     <div className="list-title">{e.name}</div>
                     <div className="small muted">
-                      {[e.equipment, e.baseWeight ? `a vuoto ${String(e.baseWeight).replace('.', ',')} kg` : '', e.bodyweight && 'corpo libero', lastDone.has(e.id) ? `ultima volta ${fmtShortYear(lastDone.get(e.id)!)}` : 'mai fatto']
+                      {[secondaryGroups(e).length ? `+ ${secondaryGroups(e).join(', ')}` : '', e.equipment, e.baseWeight ? `a vuoto ${String(e.baseWeight).replace('.', ',')} kg` : '', e.bodyweight && 'corpo libero', lastDone.has(e.id) ? `ultima volta ${fmtShortYear(lastDone.get(e.id)!)}` : 'mai fatto']
                         .filter(Boolean)
                         .join(' · ')}
                     </div>

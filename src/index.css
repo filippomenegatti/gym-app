@@ -949,3 +949,21 @@ table.data td {
   border-left: 1px dashed var(--text-secondary);
   border-right: 1px dashed var(--text-secondary);
 }
+
+.chip.removable {
+  padding-right: 2px;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+.chip.removable button {
+  display: inline-flex;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 2px;
+}
+.chip.removable svg {
+  width: 14px;
+  height: 14px;
+}

@@ -36,6 +36,9 @@ export interface Exercise extends Owned {
   bodyweight: boolean
   /** Empty bar / machine weight, added to the kg entered (which are then just the plates). */
   baseWeight?: number | null
+  /** Multi-joint: muscleGroup is the primary group, secondaryGroups count half a set each. */
+  compound?: boolean
+  secondaryGroups?: string[]
 }
 
 export interface BodyWeight extends Owned {
@@ -117,3 +120,12 @@ export class GymDB extends Dexie {
 }
 
 export const db = new GymDB()
+
+/** Secondary muscle groups of an exercise (only for multi-joint ones). */
+export function secondaryGroups(ex: Pick<Exercise, 'compound' | 'secondaryGroups' | 'muscleGroup'> | undefined): string[] {
+  if (!ex?.compound) return []
+  return [...new Set((ex.secondaryGroups ?? []).map((g) => g.trim()).filter((g) => g && g !== ex.muscleGroup.trim()))]
+}
+
+/** Weight of one set for the secondary groups ("fractional" set counting). */
+export const SECONDARY_SET_WEIGHT = 0.5

@@ -23,7 +23,7 @@ export function MuscleSets({ rows }: { rows: { name: string; perWeek: number; to
       {rows.map((r) => {
         const st = bandStatus(r.perWeek)
         return (
-          <div key={r.name} className="ms-row" title={`${r.name}: ${fmtNum(r.perWeek)} serie a settimana (${fmtNum(r.total, 0)} nel periodo) · ${STATUS_LABEL[st]}`}>
+          <div key={r.name} className="ms-row" title={`${r.name}: ${fmtNum(r.perWeek)} serie a settimana (${fmtNum(r.total)} nel periodo) · ${STATUS_LABEL[st]}`}>
             <div className="ms-name">{r.name}</div>
             <div className="ms-track">
               <div className="ms-band" style={{ left: pct(SET_BAND[0]), width: pct(SET_BAND[1] - SET_BAND[0]) }} />
