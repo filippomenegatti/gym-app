@@ -1,5 +1,5 @@
 import type { BodyWeight, Exercise, SetEntry, Workout } from './db'
-import { addDays, daysBetween, todayISO, weekStart } from './util'
+import { addDays, daysBetween, todayISO } from './util'
 
 /** Epley estimate; only reliable up to ~12 reps, so higher-rep sets are ignored. */
 export function estimate1RM(weight: number, reps: number): number | null {
@@ -195,22 +195,36 @@ export function movingAverage(points: { date: string; value: number }[], days: n
   })
 }
 
-/** Week-start dates (Mondays) covering the period. */
-export function weeksIn(p: Period): string[] {
-  const out: string[] = []
-  for (let w = weekStart(p.from); w <= p.to; w = addDays(w, 7)) out.push(w)
+/**
+ * Consecutive 7-day windows ending on the period's last day, oldest first.
+ * Leftover days (< 7) at the start of the period are left out, so every window is complete
+ * (unlike Monday–Sunday weeks, whose current and first week are usually partial).
+ */
+export function windows7(p: Period): Period[] {
+  const n = Math.max(1, Math.floor((daysBetween(p.from, p.to) + 1) / 7))
+  const out: Period[] = []
+  for (let i = n - 1; i >= 0; i--) {
+    const to = addDays(p.to, -7 * i)
+    const from = addDays(to, -6)
+    // Period shorter than 7 days: a single window, clamped to the period.
+    out.push({ from: from < p.from ? p.from : from, to })
+  }
   return out
 }
 
-/** Consecutive weeks (ending this week or last) with at least one workout. */
-export function weekStreak(workouts: Workout[]): number {
-  const weeks = new Set(workouts.map((w) => weekStart(w.date)))
-  let cur = weekStart(todayISO())
-  if (!weeks.has(cur)) cur = addDays(cur, -7)
+/** Index in windows7(p) of the window containing `date`, or -1. */
+export function windowIndex(date: string, p: Period, count: number): number {
+  const ago = daysBetween(date, p.to)
+  if (ago < 0) return -1
+  const i = count - 1 - Math.floor(ago / 7)
+  return i >= 0 ? i : -1
+}
+
+/** Consecutive 7-day windows, counting back from today, each with at least one workout. */
+export function streak7(workouts: Workout[]): number {
+  const today = todayISO()
+  const hit = new Set(workouts.map((w) => daysBetween(w.date, today)).filter((d) => d >= 0).map((d) => Math.floor(d / 7)))
   let n = 0
-  while (weeks.has(cur)) {
-    n++
-    cur = addDays(cur, -7)
-  }
+  while (hit.has(n)) n++
   return n
 }

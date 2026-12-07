@@ -10,13 +10,14 @@ import {
   inPeriod,
   isWorking,
   prHistory,
-  weekStreak,
-  weeksIn,
+  streak7,
+  windowIndex,
+  windows7,
   workoutSummary,
   type PRKind,
 } from '../lib/stats'
 import { useBodyWeights, useExerciseMap, useProfile, useWorkouts } from '../lib/store'
-import { daysBetween, fmtKg, fmtNum, fmtShort, fmtShortYear, todayISO, weekStart } from '../lib/util'
+import { daysBetween, fmtKg, fmtNum, fmtShort, fmtShortYear, todayISO } from '../lib/util'
 
 const PR_LABEL: Record<PRKind, string> = { load: 'Carico massimo', '1rm': '1RM stimato', volume: 'Volume seduta' }
 
@@ -65,17 +66,16 @@ export function DashboardPage() {
   const latestBW = bw[bw.length - 1]
   const bwStart = bodyWeightAt(bw, p.from)
 
-  // Weekly series
-  const weekKeys = weeksIn(p)
-  const perWeek = new Map(weekKeys.map((k) => [k, { n: 0, sets: 0 }]))
+  // Rolling 7-day windows ending on the period's last day (every bar is a complete week)
+  const wins = windows7(p)
+  const perWin = wins.map(() => ({ n: 0, sets: 0 }))
   for (const w of inP) {
-    const k = perWeek.get(weekStart(w.date))
-    if (!k) continue
-    const s = summaries.get(w.id)!
-    k.n++
-    k.sets += s.sets
+    const i = windowIndex(w.date, p, wins.length)
+    if (i < 0) continue
+    perWin[i].n++
+    perWin[i].sets += summaries.get(w.id)!.sets
   }
-  const weekly = weekKeys.map((k) => ({ name: fmtShort(k), title: `Settimana del ${fmtShortYear(k)}`, ...perWeek.get(k)! }))
+  const weekly = wins.map((win, i) => ({ name: fmtShort(win.to), title: `${fmtShort(win.from)} – ${fmtShortYear(win.to)}`, ...perWin[i] }))
 
   // Sets per muscle group
   const groupSets = new Map<string, number>()
@@ -133,7 +133,7 @@ export function DashboardPage() {
           {namedGroups > 0 && (
             <Tile label="Muscoli in fascia" value={`${inBand} su ${namedGroups}`} sub={`${SET_BAND[0]}–${SET_BAND[1]} serie a settimana`} />
           )}
-          <Tile label="Costanza" value={`${weekStreak(workouts)} sett.`} sub="consecutive con almeno un allenamento" />
+          <Tile label="Costanza" value={`${streak7(workouts)} sett.`} sub="di 7 giorni consecutive, ognuna con almeno un allenamento" />
           {latestBW && (
             <Tile
               label="Peso corporeo"
@@ -156,10 +156,10 @@ export function DashboardPage() {
                 <MuscleSets rows={groups} />
               </ChartCard>
             )}
-            <ChartCard title="Serie allenanti per settimana">
+            <ChartCard title="Serie allenanti per settimana" sub={`blocchi di 7 giorni; l'ultimo termina il ${fmtShortYear(p.to)}`}>
               <BarsChart data={weekly.map((w) => ({ name: w.name, title: w.title, value: w.sets }))} unit="serie" label="Serie" />
             </ChartCard>
-            <ChartCard title="Allenamenti per settimana">
+            <ChartCard title="Allenamenti per settimana" sub="stessi blocchi di 7 giorni">
               <BarsChart data={weekly.map((w) => ({ name: w.name, title: w.title, value: w.n }))} unit="" label="Allenamenti" height={160} />
             </ChartCard>
 
