@@ -133,7 +133,7 @@ function Editor({ initial }: { initial: Workout }) {
           onPick={(ex) => {
             const prev = previous.get(ex.id)
             const n = prev ? prev.sets.filter((s) => !s.warmup).length || 1 : 1
-            update((w) => ({ ...w, exercises: [...w.exercises, newWorkoutExercise(ex.id, n)] }))
+            update((w) => ({ ...w, exercises: [...w.exercises, newWorkoutExercise(ex.id, n, ex.baseWeight ?? 0)] }))
           }}
         />
       )}
@@ -262,6 +262,11 @@ function ExerciseBlock({
             <Link to={`/esercizi/${we.exerciseId}`} className="list-title" style={{ color: 'inherit', display: 'block' }}>
               {ex?.name ?? 'Esercizio eliminato'}
             </Link>
+            {!!we.baseWeight && (
+              <div className="small muted">
+                Peso a vuoto {fmtNum(we.baseWeight)} kg: inserisci solo i dischi
+              </div>
+            )}
             {we.target && (
               <div className="small muted">
                 Obiettivo: {we.sets.filter((s) => !s.warmup).length} × {we.target}
@@ -321,7 +326,7 @@ function ExerciseBlock({
         <div className="sets">
           <div className={`set-row head${effort === 'none' ? ' no-effort' : ''}`}>
             <span>#</span>
-            <span>kg{ex?.bodyweight ? ' (+corpo)' : ''}</span>
+            <span>{we.baseWeight ? 'Dischi' : 'kg'}{ex?.bodyweight ? ' +corpo' : ''}</span>
             <span>Rip.</span>
             {effort !== 'none' && <span>{effort === 'rpe' ? 'RPE' : 'RIR'}</span>}
             <span>Tipo</span>

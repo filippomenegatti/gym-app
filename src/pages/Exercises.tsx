@@ -46,7 +46,7 @@ export function ExercisesPage() {
                   <div className="grow">
                     <div className="list-title">{e.name}</div>
                     <div className="small muted">
-                      {[e.equipment, e.bodyweight && 'corpo libero', lastDone.has(e.id) ? `ultima volta ${fmtShortYear(lastDone.get(e.id)!)}` : 'mai fatto']
+                      {[e.equipment, e.baseWeight ? `a vuoto ${String(e.baseWeight).replace('.', ',')} kg` : '', e.bodyweight && 'corpo libero', lastDone.has(e.id) ? `ultima volta ${fmtShortYear(lastDone.get(e.id)!)}` : 'mai fatto']
                         .filter(Boolean)
                         .join(' · ')}
                     </div>

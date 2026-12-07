@@ -34,6 +34,8 @@ export interface Exercise extends Owned {
   notes: string
   /** Body weight is added to the load (pull-ups, dips…). */
   bodyweight: boolean
+  /** Empty bar / machine weight, added to the kg entered (which are then just the plates). */
+  baseWeight?: number | null
 }
 
 export interface BodyWeight extends Owned {
@@ -61,6 +63,11 @@ export interface WorkoutExercise {
   notes: string
   /** Target copied from the template, e.g. "8-10". */
   target?: string
+  /**
+   * Exercise's empty weight when this workout was logged (snapshot), so changing it later
+   * on the exercise doesn't silently rewrite history. Missing = 0.
+   */
+  baseWeight?: number
   sets: SetEntry[]
 }
 

@@ -22,9 +22,12 @@ export function isWorking(s: SetEntry): boolean {
   return !s.warmup && (s.reps ?? 0) > 0
 }
 
-/** Load actually moved: entered kg, plus body weight for body-weight exercises. */
-export function effectiveLoad(s: SetEntry, ex: Exercise | undefined, bw: number | null): number {
-  const w = s.weight ?? 0
+/**
+ * Load actually moved: entered kg (plates), plus the empty bar/machine weight recorded
+ * with the workout, plus body weight for body-weight exercises.
+ */
+export function effectiveLoad(s: SetEntry, ex: Exercise | undefined, bw: number | null, base = 0): number {
+  const w = (s.weight ?? 0) + base
   return ex?.bodyweight ? w + (bw ?? 0) : w
 }
 
@@ -49,7 +52,9 @@ export function exerciseSessions(
 ): ExerciseSession[] {
   const out: ExerciseSession[] = []
   for (const w of workouts) {
-    const sets = w.exercises.filter((e) => e.exerciseId === exerciseId).flatMap((e) => e.sets.filter(isWorking))
+    const sets = w.exercises
+      .filter((e) => e.exerciseId === exerciseId)
+      .flatMap((e) => e.sets.filter(isWorking).map((s) => ({ s, base: e.baseWeight ?? 0 })))
     if (!sets.length) continue
     const b = bodyWeightAt(bw, w.date)
     let reps = 0
@@ -57,8 +62,8 @@ export function exerciseSessions(
     let maxLoad = 0
     let best1RM: number | null = null
     let loadSum = 0
-    for (const s of sets) {
-      const load = effectiveLoad(s, ex, b)
+    for (const { s, base } of sets) {
+      const load = effectiveLoad(s, ex, b, base)
       const r = s.reps ?? 0
       reps += r
       volume += r * load
@@ -101,7 +106,7 @@ export function workoutSummary(w: Workout, exMap: Map<string, Exercise>, bw: Bod
       if (!isWorking(s)) continue
       sets++
       reps += s.reps ?? 0
-      volume += (s.reps ?? 0) * effectiveLoad(s, ex, b)
+      volume += (s.reps ?? 0) * effectiveLoad(s, ex, b, we.baseWeight)
     }
   }
   return { sets, reps, volume, exercises: w.exercises.length }
@@ -129,7 +134,7 @@ export function prHistory(workouts: Workout[], exMap: Map<string, Exercise>, bw:
       const cur = perEx.get(we.exerciseId) ?? { load: 0, '1rm': 0, volume: 0 }
       for (const s of we.sets) {
         if (!isWorking(s)) continue
-        const load = effectiveLoad(s, ex, b)
+        const load = effectiveLoad(s, ex, b, we.baseWeight)
         cur.load = Math.max(cur.load, load)
         cur['1rm'] = Math.max(cur['1rm'], estimate1RM(load, s.reps ?? 0) ?? 0)
         cur.volume += (s.reps ?? 0) * load

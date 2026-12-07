@@ -1,4 +1,4 @@
-import type { SetEntry, Template, Workout, WorkoutExercise } from './db'
+import { db, type SetEntry, type Template, type Workout, type WorkoutExercise } from './db'
 import { save } from './store'
 import { todayISO, uid } from './util'
 
@@ -16,8 +16,14 @@ export function newSet(from?: Partial<SetEntry>): SetEntry {
   }
 }
 
-export function newWorkoutExercise(exerciseId: string, sets = 1): WorkoutExercise {
-  return { id: uid(), exerciseId, superset: '', notes: '', sets: Array.from({ length: Math.max(1, sets) }, () => newSet()) }
+export function newWorkoutExercise(exerciseId: string, sets = 1, baseWeight = 0): WorkoutExercise {
+  return { id: uid(), exerciseId, superset: '', notes: '', baseWeight, sets: Array.from({ length: Math.max(1, sets) }, () => newSet()) }
+}
+
+/** Current empty weight of each exercise, to snapshot into new workouts. */
+async function baseWeights(ids: string[]): Promise<Map<string, number>> {
+  const exs = await db.exercises.bulkGet(ids)
+  return new Map(exs.filter((e) => e != null).map((e) => [e!.id, e!.baseWeight ?? 0]))
 }
 
 function base(date: string): Workout {
@@ -32,7 +38,8 @@ export async function createFromTemplate(t: Template, date = todayISO()): Promis
   const w = base(date)
   w.name = t.name
   w.templateId = t.id
-  w.exercises = t.exercises.map((te) => ({ ...newWorkoutExercise(te.exerciseId, te.sets), superset: te.superset, notes: te.notes, target: te.reps }))
+  const bases = await baseWeights(t.exercises.map((e) => e.exerciseId))
+  w.exercises = t.exercises.map((te) => ({ ...newWorkoutExercise(te.exerciseId, te.sets, bases.get(te.exerciseId)), superset: te.superset, notes: te.notes, target: te.reps }))
   return (await save('workouts', w)).id
 }
 
@@ -41,9 +48,12 @@ export async function repeatWorkout(src: Workout, date = todayISO()): Promise<st
   const w = base(date)
   w.name = src.name
   w.templateId = src.templateId
+  const bases = await baseWeights(src.exercises.map((e) => e.exerciseId))
   w.exercises = src.exercises.map((e) => ({
     ...e,
     id: uid(),
+    // the kg entered are plates: use today's empty weight of the exercise
+    baseWeight: bases.get(e.exerciseId) ?? e.baseWeight ?? 0,
     sets: e.sets.map((s) => ({ ...s, id: uid(), notes: '' })),
   }))
   return (await save('workouts', w)).id

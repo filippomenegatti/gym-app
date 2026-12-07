@@ -57,7 +57,7 @@ export function ExerciseDetailPage() {
   const history = workouts
     .filter((w) => w.exercises.some((e) => e.exerciseId === id))
     .slice(0, 30)
-    .map((w) => ({ w, sets: w.exercises.filter((e) => e.exerciseId === id).flatMap((e) => e.sets) }))
+    .map((w) => ({ w, sets: w.exercises.filter((e) => e.exerciseId === id).flatMap((e) => e.sets.map((s) => ({ ...s, base: e.baseWeight ?? 0 }))) }))
 
   return (
     <>
@@ -74,6 +74,7 @@ export function ExerciseDetailPage() {
         <div className="row wrap">
           {ex.muscleGroup && <span className="chip">{ex.muscleGroup}</span>}
           {ex.equipment && <span className="chip">{ex.equipment}</span>}
+          {!!ex.baseWeight && <span className="chip">peso a vuoto {fmtNum(ex.baseWeight)} kg</span>}
           {ex.bodyweight && <span className="chip">corpo libero: carico = peso corporeo + kg</span>}
         </div>
         {ex.notes && <div className="card tight small">{ex.notes}</div>}
@@ -128,7 +129,7 @@ export function ExerciseDetailPage() {
                         .filter((s) => s.reps != null || s.weight != null)
                         .map(
                           (s) =>
-                            `${s.warmup ? 'R ' : ''}${fmtNum(s.weight)} kg × ${s.reps ?? '–'}${s.failure ? ' (ced.)' : ''}${s.dropset ? ' (drop)' : ''}${s.rpe != null ? ` @${fmtNum(s.rpe)}` : ''}${s.rir != null ? ` RIR ${s.rir}` : ''}`,
+                            `${s.warmup ? 'R ' : ''}${s.base ? `${fmtNum((s.weight ?? 0) + s.base)} kg (${fmtNum(s.base)}+${fmtNum(s.weight ?? 0)})` : `${fmtNum(s.weight)} kg`} × ${s.reps ?? '–'}${s.failure ? ' (ced.)' : ''}${s.dropset ? ' (drop)' : ''}${s.rpe != null ? ` @${fmtNum(s.rpe)}` : ''}${s.rir != null ? ` RIR ${s.rir}` : ''}`,
                         )
                         .join(' · ') || '—'}
                     </div>

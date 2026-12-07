@@ -180,13 +180,13 @@ function BackupSection() {
       return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     }
     const num = (n: number | null) => (n == null ? '' : String(n).replace('.', ','))
-    const rows = [['utente', 'data', 'allenamento', 'esercizio', 'gruppo', 'serie', 'kg', 'ripetizioni', 'rpe', 'rir', 'riscaldamento', 'cedimento', 'dropset', 'superserie', 'note']]
+    const rows = [['utente', 'data', 'allenamento', 'esercizio', 'gruppo', 'serie', 'kg', 'peso_a_vuoto', 'ripetizioni', 'rpe', 'rir', 'riscaldamento', 'cedimento', 'dropset', 'superserie', 'note']]
     for (const w of workouts.filter((w) => !w.deleted && liveUser(w.userId)).sort((a, b) => a.date.localeCompare(b.date)))
       for (const we of w.exercises)
         we.sets.forEach((s, i) => {
           if (!isWorking(s) && !s.warmup) return
           const ex = exMap.get(we.exerciseId)
-          rows.push([userName(w.userId), w.date, w.name, ex?.name ?? '', ex?.muscleGroup ?? '', String(i + 1), num(s.weight), num(s.reps), num(s.rpe), num(s.rir), s.warmup ? 'sì' : '', s.failure ? 'sì' : '', s.dropset ? 'sì' : '', we.superset, s.notes])
+          rows.push([userName(w.userId), w.date, w.name, ex?.name ?? '', ex?.muscleGroup ?? '', String(i + 1), num(s.weight), num(we.baseWeight ?? 0), num(s.reps), num(s.rpe), num(s.rir), s.warmup ? 'sì' : '', s.failure ? 'sì' : '', s.dropset ? 'sì' : '', we.superset, s.notes])
         })
     download(`liftly-serie-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(esc).join(';')).join('\n'), 'text/csv')
     const bwRows = [['utente', 'data', 'peso_kg'], ...bws.filter((b) => !b.deleted && liveUser(b.userId)).sort((a, b) => a.date.localeCompare(b.date)).map((b) => [esc(userName(b.userId)), b.date, num(b.weight)])]
