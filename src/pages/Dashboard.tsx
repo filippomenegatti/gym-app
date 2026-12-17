@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarsChart, ChartCard } from '../components/Charts'
 import { TrainingHeatmap } from '../components/Heatmap'
 import { secondaryGroups, SECONDARY_SET_WEIGHT, type BodyWeight, type Exercise, type Workout } from '../lib/db'
 import { bandStatus, MuscleSets, SET_BAND } from '../components/MuscleSets'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
-import { Empty, Tile, TopBar } from '../components/ui'
+import { Empty, Segmented, Tile, TopBar } from '../components/ui'
 import {
   bodyWeightAt,
   exerciseSessions,
@@ -18,7 +19,13 @@ import {
   type PRKind,
 } from '../lib/stats'
 import { useBodyWeights, useExerciseMap, useProfile, useWorkouts } from '../lib/store'
-import { daysBetween, fmtKg, fmtNum, fmtShort, fmtShortYear, memoLast, todayISO } from '../lib/util'
+import { addDays, daysBetween, fmtKg, fmtNum, fmtShort, fmtShortYear, memoLast, todayISO } from '../lib/util'
+
+type MsView = 'last7' | 'avg'
+const MS_OPTIONS: { value: MsView; label: string }[] = [
+  { value: 'last7', label: 'Ultimi 7 giorni' },
+  { value: 'avg', label: 'Media nel periodo' },
+]
 
 const PR_LABEL: Record<PRKind, string> = { load: 'Carico massimo', '1rm': '1RM stimato', volume: 'Volume seduta' }
 
@@ -28,6 +35,11 @@ export function DashboardPage() {
   const bw = useBodyWeights()
   const exMap = useExerciseMap()
   const firstDate = workouts?.length ? workouts[workouts.length - 1].date : null
+  const [msView, setMsViewState] = useState<MsView>(() => (localStorage.getItem('gym.muscleView') === 'avg' ? 'avg' : 'last7'))
+  const setMsView = (v: MsView) => {
+    localStorage.setItem('gym.muscleView', v)
+    setMsViewState(v)
+  }
   const period = usePeriod(firstDate)
 
   if (!workouts || !bw) return null
@@ -59,7 +71,9 @@ export function DashboardPage() {
     )
 
   const p = period.period
-  const { inP, setsByWorkout, totalSets, weeks, latestBW, bwStart, weekly, groups, inBand, namedGroups, progress, prs, streak } = dashboardData(workouts, bw, exMap, p.from, p.to)
+  const { inP, setsByWorkout, totalSets, weeks, latestBW, bwStart, weekly, groupViews, progress, prs, streak } = dashboardData(workouts, bw, exMap, p.from, p.to)
+  const { groups, inBand, namedGroups } = groupViews[msView]
+  const msWhen = msView === 'last7' ? `ultimi 7 giorni (${fmtShort(addDays(p.to, -6))} – ${fmtShort(p.to)})` : 'media nel periodo'
 
   return (
     <>
@@ -71,7 +85,7 @@ export function DashboardPage() {
           <Tile label="Allenamenti" value={inP.length} sub={`${fmtNum(inP.length / weeks)} a settimana`} />
           <Tile label="Serie allenanti" value={fmtNum(totalSets, 0)} sub={`${fmtNum(totalSets / weeks)} a settimana`} />
           {namedGroups > 0 && (
-            <Tile label="Muscoli in fascia" value={`${inBand} su ${namedGroups}`} sub={`${SET_BAND[0]}–${SET_BAND[1]} serie a settimana`} />
+            <Tile label="Muscoli in fascia" value={`${inBand} su ${namedGroups}`} sub={`${msView === 'last7' ? 'ultimi 7 giorni' : 'media nel periodo'} · fascia ${SET_BAND[0]}\u2060–\u2060${SET_BAND[1]} serie`} />
           )}
           <Tile label="Costanza" value={`${streak} sett.`} sub="di 7 giorni consecutive, ognuna con almeno un allenamento" />
           {latestBW && (
@@ -92,8 +106,11 @@ export function DashboardPage() {
         ) : (
           <>
             {groups.length > 0 && (
-              <ChartCard title="Serie a settimana per gruppo muscolare" sub="media nel periodo · riscaldamento escluso · per i multiarticolari i gruppi secondari contano mezza serie">
-                <MuscleSets rows={groups} />
+              <ChartCard title="Serie a settimana per gruppo muscolare" sub={`${msWhen} · riscaldamento escluso · per i multiarticolari i gruppi secondari contano mezza serie`}>
+                <div style={{ marginBottom: 10 }}>
+                  <Segmented value={msView} options={MS_OPTIONS} onChange={setMsView} />
+                </div>
+                <MuscleSets rows={groups} periodLabel={msView === 'last7' ? 'negli ultimi 7 giorni' : 'nel periodo'} />
               </ChartCard>
             )}
             <ChartCard title="Serie allenanti per settimana" sub={`blocchi di 7 giorni; l'ultimo termina il ${fmtShortYear(p.to)}`}>
@@ -175,7 +192,11 @@ const dashboardData = memoLast((workouts: Workout[], bw: BodyWeight[], exMap: Ma
   const setsByWorkout = new Map([...summaries].map(([id, s]) => [id, s.sets]))
   const sum = (f: (s: ReturnType<typeof workoutSummary>) => number) => inP.reduce((a, w) => a + f(summaries.get(w.id)!), 0)
   const totalSets = sum((s) => s.sets)
-  const weeks = Math.max(1, (daysBetween(p.from, p.to) + 1) / 7)
+  // Averages start from the first workout ever if it falls inside the period:
+  // weeks before the user started training would only dilute them.
+  const first = workouts.length ? workouts[workouts.length - 1].date : p.from
+  const start = first > p.from && first <= p.to ? first : p.from
+  const weeks = Math.max(1, (daysBetween(start, p.to) + 1) / 7)
   const latestBW = bw[bw.length - 1]
   const bwStart = bodyWeightAt(bw, p.from)
 
@@ -190,25 +211,12 @@ const dashboardData = memoLast((workouts: Workout[], bw: BodyWeight[], exMap: Ma
   }
   const weekly = wins.map((win, i) => ({ name: fmtShort(win.to), title: `${fmtShort(win.from)} – ${fmtShortYear(win.to)}`, ...perWin[i] }))
 
-  // Sets per muscle group: 1 for the primary group, 0.5 for each secondary group (multi-joint)
-  const groupSets = new Map<string, number>()
-  const add = (g: string, n: number) => groupSets.set(g, (groupSets.get(g) ?? 0) + n)
-  for (const w of inP)
-    for (const we of w.exercises) {
-      const ex = exMap.get(we.exerciseId)
-      const n = we.sets.filter(isWorking).length
-      if (!n) continue
-      add(ex?.muscleGroup || 'Senza gruppo', n)
-      for (const g of secondaryGroups(ex)) add(g, n * SECONDARY_SET_WEIGHT)
-    }
-  // Every group the user trains shows up, even at 0 sets: that's exactly what to notice.
-  for (const e of exMap.values())
-    if (!e.deleted) for (const g of [e.muscleGroup, ...secondaryGroups(e)]) if (g && !groupSets.has(g)) groupSets.set(g, 0)
-  const groups = [...groupSets]
-    .map(([name, total]) => ({ name, total, perWeek: total / weeks }))
-    .sort((a, b) => b.perWeek - a.perWeek || a.name.localeCompare(b.name, 'it'))
-  const inBand = groups.filter((g) => g.name !== 'Senza gruppo' && bandStatus(g.perWeek) === 'in').length
-  const namedGroups = groups.filter((g) => g.name !== 'Senza gruppo').length
+  // Sets per muscle group: the last 7 days of the period, and the weekly average over the period
+  const last7 = { from: addDays(p.to, -6), to: p.to }
+  const groupViews: Record<MsView, ReturnType<typeof muscleGroups>> = {
+    last7: muscleGroups(workouts.filter((w) => inPeriod(w.date, last7)), exMap, 1),
+    avg: muscleGroups(inP, exMap, weeks),
+  }
 
   // Progress per exercise in the period
   const exIds = new Set(inP.flatMap((w) => w.exercises.map((e) => e.exerciseId)))
@@ -238,5 +246,28 @@ const dashboardData = memoLast((workouts: Workout[], bw: BodyWeight[], exMap: Ma
     .reverse()
     .slice(0, 10)
 
-  return { inP, setsByWorkout, totalSets, weeks, latestBW, bwStart, weekly, groups, inBand, namedGroups, progress, prs, streak: streak7(workouts) }
+  return { inP, setsByWorkout, totalSets, weeks, latestBW, bwStart, weekly, groupViews, progress, prs, streak: streak7(workouts) }
 })
+
+/** Working sets per muscle group: 1 for the primary group, 0.5 for each secondary group (multi-joint). */
+function muscleGroups(list: Workout[], exMap: Map<string, Exercise>, weeks: number) {
+  const groupSets = new Map<string, number>()
+  const add = (g: string, n: number) => groupSets.set(g, (groupSets.get(g) ?? 0) + n)
+  for (const w of list)
+    for (const we of w.exercises) {
+      const ex = exMap.get(we.exerciseId)
+      const n = we.sets.filter(isWorking).length
+      if (!n) continue
+      add(ex?.muscleGroup || 'Senza gruppo', n)
+      for (const g of secondaryGroups(ex)) add(g, n * SECONDARY_SET_WEIGHT)
+    }
+  // Every group the user trains shows up, even at 0 sets: that's exactly what to notice.
+  for (const e of exMap.values())
+    if (!e.deleted) for (const g of [e.muscleGroup, ...secondaryGroups(e)]) if (g && !groupSets.has(g)) groupSets.set(g, 0)
+  const groups = [...groupSets]
+    .map(([name, total]) => ({ name, total, perWeek: total / weeks }))
+    .sort((a, b) => b.perWeek - a.perWeek || a.name.localeCompare(b.name, 'it'))
+  const inBand = groups.filter((g) => g.name !== 'Senza gruppo' && bandStatus(g.perWeek) === 'in').length
+  const namedGroups = groups.filter((g) => g.name !== 'Senza gruppo').length
+  return { groups, inBand, namedGroups }
+}
