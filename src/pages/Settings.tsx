@@ -259,7 +259,7 @@ function DiagnosticsSection() {
   const fmt = (t: number) => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
   async function copy() {
-    const text = diagReport()
+    const text = await diagReport()
     try {
       await navigator.clipboard.writeText(text)
       setMsg('Rapporto copiato: incollalo in un messaggio.')

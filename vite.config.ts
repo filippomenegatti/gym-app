@@ -14,6 +14,8 @@ function commit(): string {
 // Served from https://<user>.github.io/gym-app/ in production.
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/gym-app/' : '/',
+  // .map files are published but not referenced: they let a diagnostics report be traced to the source
+  build: { sourcemap: 'hidden' },
   define: {
     __APP_VERSION__: JSON.stringify(command === 'build' ? commit() : 'dev'),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
