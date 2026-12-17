@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import './index.css'
+import { diag, startDiagnostics } from './lib/diag'
 import { flushAll } from './lib/store'
 import { startAutoSync, syncIdle } from './lib/sync'
 
+startDiagnostics()
 // Ask the browser to keep IndexedDB data even under storage pressure.
 void navigator.storage?.persist?.()
 startAutoSync()
@@ -17,6 +19,7 @@ startAutoSync()
  */
 let updateReady = false
 async function reloadForUpdate() {
+  diag('ricarica per aggiornamento (in background)')
   await flushAll()
   await Promise.race([syncIdle(), new Promise((r) => setTimeout(r, 5000))])
   if (document.visibilityState === 'hidden') window.location.reload()
@@ -27,6 +30,7 @@ document.addEventListener('visibilitychange', () => {
 registerSW({
   immediate: true,
   onNeedReload() {
+    diag('nuova versione pronta')
     updateReady = true
     if (document.visibilityState === 'hidden') void reloadForUpdate()
   },

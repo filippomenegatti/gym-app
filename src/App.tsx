@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { diagRoute } from './lib/diag'
 import { createUser, setActiveUser, useActiveUser, useUsers } from './lib/store'
 import { TabBar } from './components/ui'
 import { BodyWeightPage } from './pages/BodyWeight'
@@ -23,10 +24,17 @@ function ActiveUserGuard() {
   return null
 }
 
+function RouteDiag() {
+  const { pathname } = useLocation()
+  useEffect(() => diagRoute(pathname), [pathname])
+  return null
+}
+
 export default function App() {
   return (
     <HashRouter>
       <ActiveUserGuard />
+      <RouteDiag />
       <div className="app">
         <Routes>
           <Route path="/" element={<DashboardPage />} />

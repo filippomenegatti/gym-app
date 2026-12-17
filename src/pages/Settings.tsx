@@ -5,6 +5,7 @@ import { isWorking } from '../lib/stats'
 import { notify, save, useProfile, USER_COLORS } from '../lib/store'
 import { Avatar, UsersSection, userLabel } from '../components/Users'
 import { connect, disconnect, exportDump, mergeDump, syncNow, useSyncState, type Dump } from '../lib/sync'
+import { APP_VERSION, BUILD_TIME, clearDiag, diagReport, useFreezes } from '../lib/diag'
 import { todayISO } from '../lib/util'
 
 function download(name: string, content: string, type: string) {
@@ -77,8 +78,11 @@ export function SettingsPage() {
         <UsersSection />
         <SyncSection />
         <BackupSection />
+        <DiagnosticsSection />
 
-        <div className="small muted center">Liftly · i dati restano sul tuo dispositivo{useSyncState().configured ? ' e nel tuo Gist privato' : ''}</div>
+        <div className="small muted center">
+          Liftly {APP_VERSION} · i dati restano sul tuo dispositivo{useSyncState().configured ? ' e nel tuo Gist privato' : ''}
+        </div>
       </div>
     </>
   )
@@ -245,6 +249,59 @@ function BackupSection() {
       <button className="btn danger" onClick={wipe}>
         Elimina tutti i dati (di tutti gli utenti)
       </button>
+    </section>
+  )
+}
+
+function DiagnosticsSection() {
+  const freezes = useFreezes()
+  const [msg, setMsg] = useState('')
+  const fmt = (t: number) => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+  async function copy() {
+    const text = diagReport()
+    try {
+      await navigator.clipboard.writeText(text)
+      setMsg('Rapporto copiato: incollalo in un messaggio.')
+    } catch {
+      download(`liftly-diagnostica-${todayISO()}.txt`, text, 'text/plain')
+      setMsg('Rapporto scaricato come file.')
+    }
+  }
+
+  return (
+    <section className="card stack">
+      <h2>Diagnostica</h2>
+      <div className="small muted">
+        Versione {APP_VERSION} del {new Date(BUILD_TIME).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. Se l'app si blocca per mezzo secondo o
+        più, il blocco viene annotato qui (solo su questo dispositivo) con quello che stava succedendo.
+      </div>
+      {freezes.length ? (
+        <div className="stack" style={{ gap: 4 }}>
+          {[...freezes]
+            .reverse()
+            .slice(0, 5)
+            .map((f) => (
+              <div key={f.t} className="small">
+                {fmt(f.t)} · <b>{(f.ms / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} s</b> su {f.route}
+              </div>
+            ))}
+          {freezes.length > 5 && <div className="small muted">e altri {freezes.length - 5}</div>}
+        </div>
+      ) : (
+        <div className="small">Nessun blocco registrato.</div>
+      )}
+      <div className="row wrap">
+        <button className="btn" onClick={copy}>
+          Copia rapporto
+        </button>
+        {freezes.length > 0 && (
+          <button className="btn" onClick={clearDiag}>
+            Azzera
+          </button>
+        )}
+      </div>
+      {msg && <div className="small muted">{msg}</div>}
     </section>
   )
 }

@@ -1,10 +1,23 @@
 import react from '@vitejs/plugin-react'
+import { execSync } from 'node:child_process'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+function commit(): string {
+  try {
+    return execSync('git rev-parse --short HEAD').toString().trim()
+  } catch {
+    return 'dev'
+  }
+}
 
 // Served from https://<user>.github.io/gym-app/ in production.
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/gym-app/' : '/',
+  define: {
+    __APP_VERSION__: JSON.stringify(command === 'build' ? commit() : 'dev'),
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     react(),
     VitePWA({

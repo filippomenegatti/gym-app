@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { db, TABLES, type Base, type TableName } from './db'
+import { diag } from './diag'
 import { cachedRows, onLocalChange } from './store'
 
 /**
@@ -171,6 +172,7 @@ async function readGist(token: string, gistId: string, etag?: string): Promise<G
     // If the conditional request itself is refused (CORS), stop using it for this session.
     if (!(e instanceof TypeError) || !etag || !conditional) throw e
     conditional = false
+    diag('richiesta condizionale rifiutata: disattivata')
     res = await ghFetch(`/gists/${gistId}`, token)
   }
   if (res.status === 304) return 'unchanged'
@@ -217,11 +219,14 @@ async function doSync() {
     return
   }
   set({ status: 'syncing', error: null })
+  const t0 = performance.now()
+  const steps: string[] = []
   try {
     let gistId = localStorage.getItem(LS_GIST)
     const prev = known && known.gistId === gistId ? known : null
     let read: GistRead | null = gistId ? await readGist(token, gistId, prev?.etag).catch(() => null) : null
     let localHasMore: boolean | null = null
+    steps.push(read === 'unchanged' ? 'gist invariato (304)' : 'gist scaricato')
     if (read === 'unchanged' && prev) {
       const c = await compareWith(prev.stamps)
       if (c.remoteNewer) read = await readGist(token, gistId!) // local data lost something: merge it back
@@ -238,6 +243,7 @@ async function doSync() {
       known = r?.dump && r.etag ? { gistId, etag: r.etag, stamps: stampsOf(r.dump) } : null
     }
     if (localHasMore) {
+      steps.push('invio modifiche')
       const dump = await exportDump()
       const res = await ghFetch(`/gists/${gistId}`, token, {
         method: 'PATCH',
@@ -249,8 +255,10 @@ async function doSync() {
     const now = Date.now()
     localStorage.setItem(LS_LAST, String(now))
     set({ status: 'ok', lastSync: now })
+    diag(`sync ok in ${Math.round(performance.now() - t0)} ms: ${steps.join(', ')}`)
   } catch (e) {
     set({ status: 'error', error: e instanceof Error ? e.message : String(e) })
+    diag(`sync fallita in ${Math.round(performance.now() - t0)} ms: ${e instanceof Error ? e.message : String(e)}`)
   }
 }
 
