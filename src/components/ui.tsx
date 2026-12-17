@@ -70,8 +70,14 @@ export function TabBar() {
   return (
     <div className="tabbar">
       <nav>
+        {/*
+          replace: switching tab doesn't add a step to the history. Besides matching how apps
+          behave (back from a tab leaves instead of replaying every tab visited), it avoids
+          Chrome for Android capturing a screenshot of the page for the back-gesture animation
+          on every switch, which in the installed app froze the screen for seconds on rapid taps.
+        */}
         {tabs.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end}>
+          <NavLink key={t.to} to={t.to} end={t.end} replace>
             {t.icon}
             {t.label}
           </NavLink>
