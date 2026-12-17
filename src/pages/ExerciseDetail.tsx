@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ChartCard, TimeLineChart, type Series } from '../components/Charts'
 import { ExerciseForm } from '../components/ExerciseForm'
@@ -19,7 +19,7 @@ export function ExerciseDetailPage() {
   const [edit, setEdit] = useState(false)
   const ex = exMap.get(id)
 
-  const all = workouts && bw ? exerciseSessions(id, workouts, ex, bw) : []
+  const all = useMemo(() => (workouts && bw ? exerciseSessions(id, workouts, ex, bw) : []), [id, workouts, ex, bw])
   const period = usePeriod(all[0]?.date ?? null)
 
   if (!workouts || !bw) return null

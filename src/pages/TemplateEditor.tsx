@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { IconDown, IconPlus, IconTrash, IconUp } from '../components/Icons'
 import { NumInput } from '../components/NumInput'
 import { Empty, TopBar } from '../components/ui'
 import type { Template, TemplateExercise } from '../lib/db'
-import { remove, save, useExerciseMap, useTemplate } from '../lib/store'
+import { remove, useAutosave, useExerciseMap, useTemplate } from '../lib/store'
 import { createFromTemplate, SUPERSET_LETTERS } from '../lib/workouts'
 import { uid } from '../lib/util'
 
@@ -29,22 +29,11 @@ function Editor({ initial }: { initial: Template }) {
   const [t, setT] = useState(initial)
   const [picker, setPicker] = useState(false)
 
-  const pending = useRef<Template | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const flush = useCallback(() => {
-    clearTimeout(timer.current)
-    if (pending.current) {
-      void save('templates', pending.current)
-      pending.current = null
-    }
-  }, [])
-  useEffect(() => flush, [flush])
+  const { schedule, flush, discard } = useAutosave<Template>('templates')
   const update = (fn: (t: Template) => Template) =>
     setT((prev) => {
       const next = fn(prev)
-      pending.current = next
-      clearTimeout(timer.current)
-      timer.current = setTimeout(flush, 500)
+      schedule(next)
       return next
     })
   const updateEx = (id: string, patch: Partial<TemplateExercise>) =>
@@ -132,7 +121,7 @@ function Editor({ initial }: { initial: Template }) {
           className="btn danger block"
           onClick={async () => {
             if (!confirm('Eliminare questa scheda? Gli allenamenti già fatti restano.')) return
-            pending.current = null
+            discard()
             await remove('templates', t.id)
             nav('/allenamenti', { replace: true })
           }}

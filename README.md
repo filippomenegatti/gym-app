@@ -29,7 +29,7 @@ npm run dev      # http://localhost:5173
 npm run build    # build di produzione in dist/
 ```
 
-Stack: React + TypeScript + Vite, Dexie (IndexedDB), Recharts, vite-plugin-pwa.
+Stack: React + TypeScript + Vite, Dexie (IndexedDB), grafici SVG scritti a mano, vite-plugin-pwa.
 
 ## Pubblicazione
 

@@ -10,12 +10,18 @@ export function estimate1RM(weight: number, reps: number): number | null {
 /** Body weight on a given day: latest entry on or before it, else the first one after. */
 export function bodyWeightAt(bw: BodyWeight[], date: string): number | null {
   if (!bw.length) return null
-  let best: BodyWeight | null = null
-  for (const b of bw) {
-    if (b.date <= date) best = b
-    else break
+  // binary search for the last entry on or before `date` (bw is sorted by date)
+  let lo = 0
+  let hi = bw.length - 1
+  let best = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (bw[mid].date <= date) {
+      best = mid
+      lo = mid + 1
+    } else hi = mid - 1
   }
-  return (best ?? bw[0]).weight
+  return bw[best < 0 ? 0 : best].weight
 }
 
 export function isWorking(s: SetEntry): boolean {

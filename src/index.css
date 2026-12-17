@@ -427,8 +427,52 @@ textarea.input {
   margin-bottom: 8px;
 }
 .chart-box {
+  position: relative;
   width: 100%;
   height: 220px;
+  -webkit-tap-highlight-color: transparent;
+}
+.chart-box:focus {
+  outline: none;
+}
+.chart-box:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.chart-box svg {
+  display: block;
+  overflow: visible;
+  user-select: none;
+}
+.viz-grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+.viz-axis {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.viz-tick {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.viz-cursor {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.viz-dot {
+  stroke: var(--surface-1);
+  stroke-width: 2;
+}
+.viz-dot.dense {
+  stroke: none;
+  opacity: 0.55;
+}
+.viz-band {
+  fill: var(--surface-2);
 }
 .legend {
   display: flex;
@@ -468,19 +512,22 @@ textarea.input {
   align-items: center;
   gap: 6px;
 }
+.viz-tooltip.floating {
+  position: absolute;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 2;
+}
+/* line keys: a short stroke of the series color */
 .viz-tooltip .r i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
 }
 .viz-tooltip .r b {
   margin-left: auto;
   padding-left: 12px;
   font-variant-numeric: tabular-nums;
-}
-.recharts-wrapper svg:focus,
-.recharts-surface:focus {
-  outline: none;
 }
 
 .heatmap-scroll {

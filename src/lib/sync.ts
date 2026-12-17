@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { db, TABLES, type Base, type TableName } from './db'
-import { onLocalChange } from './store'
+import { cachedRows, onLocalChange } from './store'
 
 /**
  * Sync through a private GitHub Gist: the whole dataset is one JSON file.
@@ -54,28 +54,37 @@ export async function exportDump(): Promise<Dump> {
 /**
  * Merges `incoming` into the local DB (newest record wins).
  * Returns true if the local DB holds anything newer than or missing from `incoming`.
+ * Compares against the in-memory copy of the data, so an unchanged dataset costs no DB access;
+ * records to write are re-checked inside the transaction.
  */
 export async function mergeDump(incoming: Dump): Promise<boolean> {
   let localHasMore = false
-  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
-    for (const t of TABLES) {
-      const remote = new Map((incoming.data[t] ?? []).map((r) => [r.id, r]))
-      const local: Base[] = await db.table(t).toArray()
-      const toPut: Base[] = []
-      for (const l of local) {
-        const r = remote.get(l.id)
-        if (!r || l.updatedAt > r.updatedAt) localHasMore = true
-        else if (r.updatedAt > l.updatedAt) toPut.push(r)
-        remote.delete(l.id)
-      }
-      toPut.push(...remote.values())
-      if (toPut.length) await db.table(t).bulkPut(toPut)
+  const plan: [TableName, Base[]][] = []
+  for (const t of TABLES) {
+    const remote = new Map((incoming.data[t] ?? []).map((r) => [r.id, r]))
+    const local: Base[] = cachedRows(t) ?? (await db.table(t).toArray())
+    const toPut: Base[] = []
+    for (const l of local) {
+      const r = remote.get(l.id)
+      if (!r || l.updatedAt > r.updatedAt) localHasMore = true
+      else if (r.updatedAt > l.updatedAt) toPut.push(r)
+      remote.delete(l.id)
     }
-  })
+    toPut.push(...remote.values())
+    if (toPut.length) plan.push([t, toPut])
+  }
+  if (plan.length)
+    await db.transaction('rw', plan.map(([t]) => db.table(t)), async () => {
+      for (const [t, recs] of plan) {
+        const cur: (Base | undefined)[] = await db.table(t).bulkGet(recs.map((r) => r.id))
+        const put = recs.filter((r, i) => !cur[i] || r.updatedAt > cur[i]!.updatedAt)
+        if (put.length) await db.table(t).bulkPut(put)
+      }
+    })
   return localHasMore
 }
 
-async function gh(path: string, token: string, init: RequestInit = {}): Promise<any> {
+async function ghFetch(path: string, token: string, init: RequestInit = {}, etag?: string): Promise<Response> {
   const res = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: {
@@ -83,16 +92,21 @@ async function gh(path: string, token: string, init: RequestInit = {}): Promise<
       Authorization: `Bearer ${token}`,
       'X-GitHub-Api-Version': '2022-11-28',
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(etag ? { 'If-None-Match': etag } : {}),
     },
     cache: 'no-store',
   })
-  if (!res.ok) {
+  if (!res.ok && res.status !== 304) {
     if (res.status === 401) throw new Error('Token non valido o scaduto.')
     if (res.status === 403 || res.status === 404)
       throw new Error('Il token non ha il permesso "Gists" (lettura e scrittura).')
     throw new Error(`GitHub ha risposto ${res.status}.`)
   }
-  return res.json()
+  return res
+}
+
+async function gh(path: string, token: string, init: RequestInit = {}): Promise<any> {
+  return (await ghFetch(path, token, init)).json()
 }
 
 async function findOrCreateGist(token: string): Promise<string> {
@@ -113,21 +127,72 @@ async function findOrCreateGist(token: string): Promise<string> {
   return created.id
 }
 
-async function readGist(token: string, gistId: string): Promise<Dump | null> {
-  const g = await gh(`/gists/${gistId}`, token)
+/**
+ * What the gist held when this session last read or wrote it. While its ETag still matches,
+ * GitHub answers 304 and the (possibly large) file is neither downloaded nor parsed again.
+ */
+type Known = { gistId: string; etag: string; stamps: Map<string, number> }
+let known: Known | null = null
+let conditional = true
+
+const key = (t: TableName, id: string) => `${t}/${id}`
+
+function stampsOf(d: Dump): Map<string, number> {
+  const m = new Map<string, number>()
+  for (const t of TABLES) for (const r of d.data[t] ?? []) m.set(key(t, r.id), r.updatedAt)
+  return m
+}
+
+/** Compares local data with the last known gist content. */
+async function compareWith(stamps: Map<string, number>): Promise<{ localNewer: boolean; remoteNewer: boolean }> {
+  let localNewer = false
+  let remoteNewer = false
+  let seen = 0
+  for (const t of TABLES) {
+    const local: Base[] = cachedRows(t) ?? (await db.table(t).toArray())
+    for (const l of local) {
+      const r = stamps.get(key(t, l.id))
+      if (r === undefined || l.updatedAt > r) localNewer = true
+      else if (r > l.updatedAt) remoteNewer = true
+      if (r !== undefined) seen++
+    }
+  }
+  if (seen < stamps.size) remoteNewer = true
+  return { localNewer, remoteNewer }
+}
+
+type GistRead = { dump: Dump | null; etag: string | null } | 'unchanged'
+
+async function readGist(token: string, gistId: string, etag?: string): Promise<GistRead> {
+  let res: Response
+  try {
+    res = await ghFetch(`/gists/${gistId}`, token, {}, conditional ? etag : undefined)
+  } catch (e) {
+    // If the conditional request itself is refused (CORS), stop using it for this session.
+    if (!(e instanceof TypeError) || !etag || !conditional) throw e
+    conditional = false
+    res = await ghFetch(`/gists/${gistId}`, token)
+  }
+  if (res.status === 304) return 'unchanged'
+  const g = await res.json()
   const f = g.files?.[GIST_FILE]
-  if (!f) return null
+  if (!f) return { dump: null, etag: null }
   let content: string = f.content
   if (f.truncated) content = await (await fetch(f.raw_url, { cache: 'no-store' })).text()
   try {
-    return JSON.parse(content) as Dump
+    return { dump: JSON.parse(content) as Dump, etag: res.headers.get('ETag') }
   } catch {
-    return null
+    return { dump: null, etag: null }
   }
 }
 
 let running: Promise<void> | null = null
 let again = false
+
+/** Resolves when no sync is running (used before reloading the app for an update). */
+export async function syncIdle(): Promise<void> {
+  while (running) await running.catch(() => {})
+}
 
 export function syncNow(): Promise<void> {
   if (running) {
@@ -154,18 +219,32 @@ async function doSync() {
   set({ status: 'syncing', error: null })
   try {
     let gistId = localStorage.getItem(LS_GIST)
-    let remote = gistId ? await readGist(token, gistId).catch(() => null) : null
-    if (!gistId || !remote) {
+    const prev = known && known.gistId === gistId ? known : null
+    let read: GistRead | null = gistId ? await readGist(token, gistId, prev?.etag).catch(() => null) : null
+    let localHasMore: boolean | null = null
+    if (read === 'unchanged' && prev) {
+      const c = await compareWith(prev.stamps)
+      if (c.remoteNewer) read = await readGist(token, gistId!) // local data lost something: merge it back
+      else localHasMore = c.localNewer
+    }
+    if (!gistId || !read || (read !== 'unchanged' && !read.dump)) {
       gistId = await findOrCreateGist(token)
       localStorage.setItem(LS_GIST, gistId)
-      remote = await readGist(token, gistId)
+      read = await readGist(token, gistId)
     }
-    const localHasMore = remote ? await mergeDump(remote) : true
+    if (localHasMore === null) {
+      const r = read === 'unchanged' ? null : read
+      localHasMore = r?.dump ? await mergeDump(r.dump) : true
+      known = r?.dump && r.etag ? { gistId, etag: r.etag, stamps: stampsOf(r.dump) } : null
+    }
     if (localHasMore) {
-      await gh(`/gists/${gistId}`, token, {
+      const dump = await exportDump()
+      const res = await ghFetch(`/gists/${gistId}`, token, {
         method: 'PATCH',
-        body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(await exportDump()) } } }),
+        body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(dump) } } }),
       })
+      const etag = res.headers.get('ETag')
+      known = etag ? { gistId, etag, stamps: stampsOf(dump) } : null
     }
     const now = Date.now()
     localStorage.setItem(LS_LAST, String(now))
@@ -188,6 +267,7 @@ export async function connect(token: string): Promise<void> {
 }
 
 export function disconnect() {
+  known = null
   localStorage.removeItem(LS_TOKEN)
   localStorage.removeItem(LS_GIST)
   localStorage.removeItem(LS_LAST)

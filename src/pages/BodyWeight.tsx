@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ChartCard, TimeLineChart, type Series } from '../components/Charts'
 import { IconPlus, IconTrash } from '../components/Icons'
 import { NumInput } from '../components/NumInput'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
-import { Empty, Modal, Tile, TopBar } from '../components/ui'
+import { Empty, Modal, MoreButton, Tile, TopBar, useChunked } from '../components/ui'
 import type { BodyWeight } from '../lib/db'
 import { inPeriod, movingAverage } from '../lib/stats'
 import { bodyWeightOn, remove, save, useBodyWeights } from '../lib/store'
@@ -13,17 +13,23 @@ export function BodyWeightPage() {
   const list = useBodyWeights()
   const [form, setForm] = useState<BodyWeight | 'new' | null>(null)
   const period = usePeriod(list?.[0]?.date ?? null)
+  const points = useMemo(() => {
+    if (!list) return []
+    const ma = movingAverage(
+      list.map((b) => ({ date: b.date, value: b.weight })),
+      7,
+    )
+    return list.map((b, i) => ({ date: b.date, w: b.weight, ma: ma[i] != null ? Number(ma[i]!.toFixed(2)) : null }))
+  }, [list])
+  const newestFirst = useMemo(() => (list ? [...list].reverse() : []), [list])
+  const { shown, rest, more } = useChunked('weights', newestFirst)
+  const { from, to } = period.period
+  const inP = useMemo(() => points.filter((p) => inPeriod(p.date, { from, to })), [points, from, to])
   if (!list) return null
 
-  const ma = movingAverage(
-    list.map((b) => ({ date: b.date, value: b.weight })),
-    7,
-  )
-  const points = list.map((b, i) => ({ date: b.date, w: b.weight, ma: ma[i] != null ? Number(ma[i]!.toFixed(2)) : null }))
-  const inP = points.filter((p) => inPeriod(p.date, period.period))
   const weights = inP.map((p) => p.w)
   const latest = list[list.length - 1]
-  const ago30 = [...list].reverse().find((b) => b.date <= addDays(latest?.date ?? todayISO(), -30))
+  const ago30 = newestFirst.find((b) => b.date <= addDays(latest?.date ?? todayISO(), -30))
   const change = inP.length > 1 ? inP[inP.length - 1].ma! - inP[0].ma! : null
 
   const series: Series[] = [
@@ -69,13 +75,14 @@ export function BodyWeightPage() {
             )}
             <div className="group-label">Tutte le pesate</div>
             <div className="list">
-              {[...list].reverse().map((b) => (
+              {shown.map((b) => (
                 <button key={b.id} className="list-item" onClick={() => setForm(b)}>
                   <div className="grow">{fmtDate(b.date)}</div>
                   <b style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtKg(b.weight)}</b>
                 </button>
               ))}
             </div>
+            <MoreButton rest={rest} onClick={more} />
           </>
         )}
       </div>

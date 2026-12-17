@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { IconChevron, IconPlus } from '../components/Icons'
-import { Empty, Modal, Segmented, TopBar } from '../components/ui'
-import type { Template, Workout } from '../lib/db'
+import { Empty, Modal, MoreButton, Segmented, TopBar, useChunked } from '../components/ui'
+import type { BodyWeight, Exercise, Template, Workout } from '../lib/db'
 import { workoutSummary } from '../lib/stats'
 import { save, useBodyWeights, useExerciseMap, useTemplates, useWorkouts } from '../lib/store'
 import { createEmptyWorkout, createFromTemplate, repeatWorkout } from '../lib/workouts'
@@ -45,48 +45,66 @@ export function WorkoutsPage() {
   )
 }
 
+const monthFmt = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric' })
+
 function History() {
   const workouts = useWorkouts()
   const exMap = useExerciseMap()
-  const bw = useBodyWeights() ?? []
-  if (!workouts) return null
+  const bw = useBodyWeights()
+  const { shown, rest, more } = useChunked('history', workouts ?? [])
+  const months = useMemo(() => {
+    const byMonth = new Map<string, Workout[]>()
+    for (const w of shown) {
+      const k = w.date.slice(0, 7)
+      const list = byMonth.get(k)
+      if (list) list.push(w)
+      else byMonth.set(k, [w])
+    }
+    return [...byMonth]
+  }, [shown])
+  const monthTotals = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const w of workouts ?? []) m.set(w.date.slice(0, 7), (m.get(w.date.slice(0, 7)) ?? 0) + 1)
+    return m
+  }, [workouts])
+  if (!workouts || !bw) return null
   if (!workouts.length) return <Empty>Nessun allenamento registrato.<br />Premi + per iniziare.</Empty>
-  const byMonth = new Map<string, Workout[]>()
-  for (const w of workouts) {
-    const k = w.date.slice(0, 7)
-    byMonth.set(k, [...(byMonth.get(k) ?? []), w])
-  }
   return (
     <>
-      {[...byMonth].map(([month, ws]) => (
+      {months.map(([month, ws]) => (
         <div key={month}>
           <div className="group-label">
-            {new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric' }).format(new Date(month + '-01T00:00'))} · {ws.length}
+            {monthFmt.format(new Date(month + '-01T00:00'))} · {monthTotals.get(month)}
           </div>
           <div className="list">
-            {ws.map((w) => {
-              const s = workoutSummary(w, exMap, bw)
-              const names = w.exercises.map((e) => exMap.get(e.exerciseId)?.name ?? '?')
-              return (
-                <Link key={w.id} to={`/allenamenti/${w.id}`} className="list-item">
-                  <div className="grow">
-                    <div className="list-title">{w.name || fmtDate(w.date)}</div>
-                    <div className="small muted">
-                      {w.name ? `${fmtDate(w.date)} · ` : ''}
-                      {s.exercises} esercizi · {s.sets} serie · {s.reps} rip.
-                    </div>
-                    {names.length > 0 && <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{names.join(', ')}</div>}
-                  </div>
-                  <IconChevron />
-                </Link>
-              )
-            })}
+            {ws.map((w) => (
+              <HistoryItem key={w.id} w={w} exMap={exMap} bw={bw} />
+            ))}
           </div>
         </div>
       ))}
+      <MoreButton rest={rest} onClick={more} />
     </>
   )
 }
+
+const HistoryItem = memo(function HistoryItem({ w, exMap, bw }: { w: Workout; exMap: Map<string, Exercise>; bw: BodyWeight[] }) {
+  const s = workoutSummary(w, exMap, bw)
+  const names = w.exercises.map((e) => exMap.get(e.exerciseId)?.name ?? '?')
+  return (
+    <Link to={`/allenamenti/${w.id}`} className="list-item">
+      <div className="grow">
+        <div className="list-title">{w.name || fmtDate(w.date)}</div>
+        <div className="small muted">
+          {w.name ? `${fmtDate(w.date)} · ` : ''}
+          {s.exercises} esercizi · {s.sets} serie · {s.reps} rip.
+        </div>
+        {names.length > 0 && <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{names.join(', ')}</div>}
+      </div>
+      <IconChevron />
+    </Link>
+  )
+})
 
 function Templates() {
   const templates = useTemplates()

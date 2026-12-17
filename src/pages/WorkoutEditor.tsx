@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { IconDown, IconMore, IconNote, IconPlus, IconTrash, IconUp } from '../components/Icons'
@@ -6,9 +6,11 @@ import { NumInput } from '../components/NumInput'
 import { Empty, Modal, TopBar } from '../components/ui'
 import type { EffortScale, Exercise, SetEntry, Workout, WorkoutExercise } from '../lib/db'
 import { workoutSummary } from '../lib/stats'
-import { remove, save, useBodyWeights, useExerciseMap, useProfile, useWorkout, useWorkouts } from '../lib/store'
+import { remove, useAutosave, useBodyWeights, useExerciseMap, useProfile, useWorkout, useWorkouts } from '../lib/store'
 import { newSet, newWorkoutExercise, repeatWorkout, SUPERSET_LETTERS, templateFromWorkout } from '../lib/workouts'
 import { fmtDate, fmtNum, todayISO } from '../lib/util'
+
+const NO_WORKOUTS: Workout[] = []
 
 export function WorkoutEditorPage() {
   const { id } = useParams()
@@ -28,30 +30,19 @@ function Editor({ initial }: { initial: Workout }) {
   const nav = useNavigate()
   const profile = useProfile()
   const exMap = useExerciseMap()
-  const allWorkouts = useWorkouts() ?? []
+  const allWorkouts = useWorkouts() ?? NO_WORKOUTS
   const bw = useBodyWeights() ?? []
   const [w, setW] = useState<Workout>(initial)
   const [picker, setPicker] = useState(false)
   const [menu, setMenu] = useState(false)
   const [showNotes, setShowNotes] = useState(!!initial.notes)
 
-  // Debounced autosave; flushed on unmount.
-  const pending = useRef<Workout | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const flush = useCallback(() => {
-    clearTimeout(timer.current)
-    if (pending.current) {
-      void save('workouts', pending.current)
-      pending.current = null
-    }
-  }, [])
-  useEffect(() => flush, [flush])
+  // Debounced autosave; flushed on unmount and when the app goes to background.
+  const { schedule, flush, discard } = useAutosave<Workout>('workouts')
   const update = (fn: (w: Workout) => Workout) => {
     setW((prev) => {
       const next = fn(prev)
-      pending.current = next
-      clearTimeout(timer.current)
-      timer.current = setTimeout(flush, 500)
+      schedule(next)
       return next
     })
   }
@@ -143,7 +134,7 @@ function Editor({ initial }: { initial: Workout }) {
           w={w}
           onClose={() => setMenu(false)}
           onDelete={async () => {
-            pending.current = null
+            discard()
             await remove('workouts', w.id)
             nav('/allenamenti', { replace: true })
           }}

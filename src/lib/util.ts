@@ -52,9 +52,14 @@ export function fmtShortYear(iso: string): string {
   return shortYearFmt.format(parseISO(iso))
 }
 
+// toLocaleString builds a new formatter on every call (slow in long lists): reuse them.
+const numFormats = new Map<number, Intl.NumberFormat>()
+
 export function fmtNum(n: number | null | undefined, digits = 1): string {
   if (n == null || !isFinite(n)) return '–'
-  return n.toLocaleString('it-IT', { maximumFractionDigits: digits })
+  let f = numFormats.get(digits)
+  if (!f) numFormats.set(digits, (f = new Intl.NumberFormat('it-IT', { maximumFractionDigits: digits })))
+  return f.format(n)
 }
 
 export function fmtKg(n: number | null | undefined, digits = 1): string {
@@ -76,4 +81,20 @@ export function byName<T extends { name: string }>(a: T, b: T): number {
 /** Compact axis labels: 12000 -> "12k". */
 export function fmtAxis(n: number): string {
   return Math.abs(n) >= 1000 ? `${fmtNum(n / 1000, 1)}k` : fmtNum(n, 1)
+}
+
+/**
+ * Remembers the last result of fn and recomputes only when an argument changes (===).
+ * Kept at module level, it also survives remounts: coming back to a page is free.
+ */
+export function memoLast<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  let lastArgs: A | null = null
+  let last!: R
+  return (...args) => {
+    if (!lastArgs || args.length !== lastArgs.length || args.some((a, i) => a !== lastArgs![i])) {
+      lastArgs = args
+      last = fn(...args)
+    }
+    return last
+  }
 }

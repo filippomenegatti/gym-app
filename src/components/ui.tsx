@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useProfile } from '../lib/store'
@@ -141,4 +141,30 @@ export function Segmented<T extends string>({
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
+}
+
+const shownCounts = new Map<string, number>()
+
+/**
+ * Long lists render in chunks (rendering hundreds of rows at once made the page feel stuck):
+ * the first `step` items, then more on request. The count is remembered while the app is open.
+ */
+export function useChunked<T>(key: string, items: T[], step = 40) {
+  const [n, setN] = useState(() => shownCounts.get(key) ?? step)
+  const more = () => {
+    const v = n + step * 2
+    shownCounts.set(key, v)
+    setN(v)
+  }
+  const shown = useMemo(() => (items.length > n ? items.slice(0, n) : items), [items, n])
+  return { shown, rest: Math.max(0, items.length - n), more }
+}
+
+export function MoreButton({ rest, onClick }: { rest: number; onClick: () => void }) {
+  if (rest <= 0) return null
+  return (
+    <button className="btn block" onClick={onClick} style={{ marginTop: 12 }}>
+      Mostra altri ({rest})
+    </button>
+  )
 }
