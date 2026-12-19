@@ -15,6 +15,8 @@ import {
   NO_GROUP,
   prHistory,
   routineAdherence,
+  calendarWeek,
+  planVsDone,
   type Period,
   streak7,
   windowIndex,
@@ -26,11 +28,13 @@ import {
 import { useBodyWeights, useExerciseMap, useProfile, useTemplates, useWorkouts } from '../lib/store'
 import { addDays, daysBetween, fmtKg, fmtNum, fmtShort, fmtShortYear, memoLast, todayISO } from '../lib/util'
 
-type MsView = 'last7' | 'avg'
+type MsView = 'week' | 'last7' | 'avg'
 const MS_OPTIONS: { value: MsView; label: string }[] = [
-  { value: 'last7', label: 'Ultimi 7 giorni' },
-  { value: 'avg', label: 'Media nel periodo' },
+  { value: 'week', label: 'Settimana' },
+  { value: 'last7', label: 'Ultimi 7 gg' },
+  { value: 'avg', label: 'Media' },
 ]
+const MS_VIEWS: MsView[] = ['week', 'last7', 'avg']
 
 const PR_LABEL: Record<PRKind, string> = { load: 'Carico massimo', '1rm': '1RM stimato', volume: 'Volume seduta' }
 
@@ -41,11 +45,20 @@ export function DashboardPage() {
   const exMap = useExerciseMap()
   const templates = useTemplates()
   const firstDate = workouts?.length ? workouts[workouts.length - 1].date : null
-  const [msView, setMsViewState] = useState<MsView>(() => (localStorage.getItem('gym.muscleView') === 'avg' ? 'avg' : 'last7'))
+  const [msPref, setMsViewState] = useState<MsView>(() => {
+    const v = localStorage.getItem('gym.muscleView') as MsView
+    return MS_VIEWS.includes(v) ? v : 'week'
+  })
   const setMsView = (v: MsView) => {
     localStorage.setItem('gym.muscleView', v)
     setMsViewState(v)
   }
+  const [withOptional, setWithOptionalState] = useState(() => localStorage.getItem('gym.weekOptional') === 'yes')
+  const setWithOptional = (v: 'no' | 'yes') => {
+    localStorage.setItem('gym.weekOptional', v)
+    setWithOptionalState(v === 'yes')
+  }
+  const [routinePick, setRoutinePick] = useState<string | null>(null)
   const period = usePeriod(firstDate)
 
   if (!workouts || !bw) return null
@@ -78,7 +91,20 @@ export function DashboardPage() {
 
   const p = period.period
   const { inP, setsByWorkout, totalSets, weeks, start, latestBW, bwStart, weekly, groupViews, effort, progress, prs, streak } = dashboardData(workouts, bw, exMap, p.from, p.to)
-  const { groups, inBand, namedGroups, divisor } = groupViews[msView]
+  // Planned vs done: current calendar week, target from a routine's templates
+  const routineNames = [...new Set((templates ?? []).map((t) => t.routine?.trim() ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'))
+  const lastRoutine = workouts.find((w) => templates?.some((t) => t.id === w.templateId && t.routine?.trim()))
+  const routine =
+    routinePick && routineNames.includes(routinePick) ? routinePick : (templates?.find((t) => t.id === lastRoutine?.templateId)?.routine?.trim() ?? routineNames[0] ?? null)
+  const msView: MsView = msPref === 'week' && !routine ? 'last7' : msPref
+  const routineTemplates = (templates ?? []).filter((t) => t.routine?.trim() === routine)
+  const hasOptional = routineTemplates.some((t) => t.optional)
+  const week = calendarWeek(todayISO())
+  const pvd = msView === 'week' ? planVsDone(routineTemplates.filter((t) => withOptional || !t.optional), workouts.filter((w) => inPeriod(w.date, week)), exMap) : []
+  // the tile keeps a rolling view: the week in progress is not judged
+  const tileView = groupViews[msView === 'week' ? 'last7' : msView]
+  const { inBand, namedGroups } = tileView
+  const { groups, divisor } = groupViews[msView === 'week' ? 'last7' : msView]
   const coverage = start > p.from ? ` · storico di ${daysBetween(start, p.to) + 1} giorni` : ''
   const msWhen = msView === 'last7' ? `ultimi 7 giorni (${fmtShort(addDays(p.to, -6))} – ${fmtShort(p.to)})` : `media su ${fmtNum(weeks)} settimane${coverage}`
 
@@ -92,7 +118,7 @@ export function DashboardPage() {
           <Tile label="Allenamenti" value={inP.length} sub={`${fmtNum(inP.length / weeks)} a settimana`} />
           <Tile label="Serie allenanti" value={fmtNum(totalSets, 0)} sub={`${fmtNum(totalSets / weeks)} a settimana`} />
           {namedGroups > 0 && (
-            <Tile label="Muscoli in fascia" value={`${inBand} su ${namedGroups}`} sub={`${msView === 'last7' ? 'ultimi 7 giorni' : 'media nel periodo'} · fascia ${SET_BAND[0]}\u2060–\u2060${SET_BAND[1]} serie`} />
+            <Tile label="Muscoli in fascia" value={`${inBand} su ${namedGroups}`} sub={`${msView === 'avg' ? 'media nel periodo' : 'ultimi 7 giorni'} · fascia ${SET_BAND[0]}\u2060–\u2060${SET_BAND[1]} serie`} />
           )}
           {effort.sets > 0 && (
             <Tile
@@ -124,12 +150,43 @@ export function DashboardPage() {
             {groups.length > 0 && (
               <ChartCard
                 title="Serie per gruppo muscolare"
-                sub={`serie equivalenti a settimana · ${msWhen} · riscaldamento escluso · tocca un gruppo per il dettaglio`}
+                sub={
+                  msView === 'week'
+                    ? `serie equivalenti svolte / pianificate · settimana ${fmtShort(week.from)} – ${fmtShort(week.to)}${todayISO() < week.to ? ' (in corso)' : ''} · contano tutti gli allenamenti, anche fuori routine · riscaldamento escluso`
+                    : `serie equivalenti a settimana · ${msWhen} · riscaldamento escluso · tocca un gruppo per il dettaglio`
+                }
               >
-                <div style={{ marginBottom: 10 }}>
-                  <Segmented value={msView} options={MS_OPTIONS} onChange={setMsView} />
+                <div className="stack" style={{ gap: 8, marginBottom: 10 }}>
+                  <Segmented value={msView} options={routine ? MS_OPTIONS : MS_OPTIONS.filter((o) => o.value !== 'week')} onChange={setMsView} />
+                  {msView === 'week' && (routineNames.length > 1 || hasOptional) && (
+                    <div className="row wrap" style={{ gap: 8 }}>
+                      {routineNames.length > 1 && (
+                        <select className="input" style={{ flex: '1 1 150px' }} aria-label="Routine pianificata" value={routine ?? ''} onChange={(e) => setRoutinePick(e.target.value)}>
+                          {routineNames.map((r) => (
+                            <option key={r} value={r}>
+                              Obiettivo: {r}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {hasOptional && (
+                        <Segmented
+                          value={withOptional ? 'yes' : 'no'}
+                          onChange={setWithOptional}
+                          options={[
+                            { value: 'no', label: 'Solo obbligatorie' },
+                            { value: 'yes', label: 'Con facoltative' },
+                          ]}
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
-                <MuscleSets rows={groups} weeks={divisor} exMap={exMap} periodLabel={msView === 'last7' ? 'negli ultimi 7 giorni' : 'nel periodo'} />
+                {msView === 'week' ? (
+                  <MuscleSets rows={pvd.map((r) => r.volume)} weeks={1} exMap={exMap} periodLabel="in questa settimana" targets={new Map(pvd.map((r) => [r.name, r.planned]))} />
+                ) : (
+                  <MuscleSets rows={groups} weeks={divisor} exMap={exMap} periodLabel={msView === 'last7' ? 'negli ultimi 7 giorni' : 'nel periodo'} />
+                )}
               </ChartCard>
             )}
             <ChartCard title="Serie allenanti per settimana" sub={`blocchi di 7 giorni; l'ultimo termina il ${fmtShortYear(p.to)}`}>
@@ -232,7 +289,7 @@ const dashboardData = memoLast((workouts: Workout[], bw: BodyWeight[], exMap: Ma
 
   // Sets per muscle group: the last 7 days of the period, and the weekly average over the period
   const last7 = { from: addDays(p.to, -6), to: p.to }
-  const groupViews: Record<MsView, ReturnType<typeof muscleView>> = {
+  const groupViews: Record<'last7' | 'avg', ReturnType<typeof muscleView>> = {
     last7: muscleView(workouts.filter((w) => inPeriod(w.date, last7)), exMap, 1),
     avg: muscleView(inP, exMap, weeks),
   }
@@ -290,7 +347,7 @@ function RoutineCards({ templates, workouts, period }: { templates: Template[]; 
           <section key={r.routine} className="card stack" style={{ gap: 8 }}>
             <h2>Aderenza · {r.routine}</h2>
             <div className="chart-sub muted small">
-              Settimane di 7 giorni dal primo allenamento della routine ({fmtShortYear(r.start)}); conta ogni seduta obbligatoria fatta almeno una volta, in qualsiasi giorno.
+              Settimane da lunedì a domenica, dalla prima seduta della routine ({fmtShortYear(r.start)}); conta ogni seduta obbligatoria fatta almeno una volta nella settimana, in qualsiasi giorno.
               {r.optional.length > 0 && ' Le facoltative sono extra: saltarle non abbassa l\'aderenza.'}
             </div>
             {expected > 0 && (
@@ -315,7 +372,7 @@ function RoutineCards({ templates, workouts, period }: { templates: Template[]; 
             )}
             {r.partial && (
               <div className="small">
-                Settimana in corso ({fmtShort(r.partial.from)} – {fmtShort(r.partial.to)}): {r.partial.done} su {r.mandatory.length} obbligatorie
+                Settimana in corso ({fmtShort(r.partial.from)} – {fmtShort(r.partial.to)}): finora {r.partial.done} su {r.mandatory.length} obbligatorie
                 {r.partial.extra > 0 && ` + ${r.partial.extra} facoltativa`}.
               </div>
             )}

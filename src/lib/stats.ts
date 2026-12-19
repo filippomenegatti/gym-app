@@ -1,5 +1,5 @@
 import { muscleRoles, SET_WEIGHTS, type BodyWeight, type Exercise, type SetEntry, type Template, type Workout } from './db'
-import { addDays, daysBetween, todayISO } from './util'
+import { addDays, daysBetween, todayISO, weekStart } from './util'
 
 /** Epley estimate; only reliable up to ~12 reps, so higher-rep sets are ignored. */
 export function estimate1RM(weight: number, reps: number): number | null {
@@ -26,6 +26,22 @@ export function bodyWeightAt(bw: BodyWeight[], date: string): number | null {
 
 export function isWorking(s: SetEntry): boolean {
   return !s.warmup && (s.reps ?? 0) > 0
+}
+
+/**
+ * Working sets grouped into series: a drop-set sequence (sets sharing `chain`) is one series,
+ * any other working set is a series of its own. Segments keep their own load and reps.
+ */
+export function workingSeries(sets: SetEntry[]): SetEntry[][] {
+  const groups = new Map<string, SetEntry[]>()
+  for (const s of sets) {
+    if (!isWorking(s)) continue
+    const k = s.chain ?? s.id
+    const g = groups.get(k)
+    if (g) g.push(s)
+    else groups.set(k, [s])
+  }
+  return [...groups.values()]
 }
 
 /**
@@ -108,9 +124,9 @@ export function workoutSummary(w: Workout, exMap: Map<string, Exercise>, bw: Bod
   let volume = 0
   for (const we of w.exercises) {
     const ex = exMap.get(we.exerciseId)
+    sets += workingSeries(we.sets).length
     for (const s of we.sets) {
       if (!isWorking(s)) continue
-      sets++
       reps += s.reps ?? 0
       volume += (s.reps ?? 0) * effectiveLoad(s, ex, b, we.baseWeight)
     }
@@ -272,7 +288,7 @@ export function workoutBlocks(workouts: Workout[]): SetBlock[] {
   const out: SetBlock[] = []
   for (const w of workouts)
     for (const we of w.exercises) {
-      const sets = we.sets.filter(isWorking).length
+      const sets = workingSeries(we.sets).length
       if (sets) out.push({ date: w.date, exerciseId: we.exerciseId, sets })
     }
   return out
@@ -328,12 +344,13 @@ export function muscleVolume(blocks: SetBlock[], exMap: Map<string, Exercise>, l
   }))
 }
 
+/** Counted per series (a drop-set sequence is one series, see workingSeries). */
 export interface EffortStats {
-  /** Working sets. */
+  /** Working series. */
   sets: number
-  /** Working sets explicitly flagged as taken to failure. */
+  /** Series with at least one segment explicitly flagged as failure (never inferred from D). */
   failure: number
-  /** Working sets with RIR or RPE entered (missing ≠ 0). */
+  /** Series with RIR or RPE entered on at least one segment (missing ≠ 0). */
   effortKnown: number
 }
 
@@ -341,11 +358,10 @@ export function effortStats(workouts: Workout[]): EffortStats {
   const r: EffortStats = { sets: 0, failure: 0, effortKnown: 0 }
   for (const w of workouts)
     for (const we of w.exercises)
-      for (const s of we.sets) {
-        if (!isWorking(s)) continue
+      for (const series of workingSeries(we.sets)) {
         r.sets++
-        if (s.failure) r.failure++
-        if (s.rir != null || s.rpe != null) r.effortKnown++
+        if (series.some((s) => s.failure)) r.failure++
+        if (series.some((s) => s.rir != null || s.rpe != null)) r.effortKnown++
       }
   return r
 }
@@ -361,9 +377,9 @@ export interface RoutineAdherence {
   optional: Template[]
   /** First day a workout of the routine was logged. */
   start: string
-  /** Complete 7-day blocks counted from the start, ending inside the period, oldest first. */
+  /** Complete Monday–Sunday weeks from the start, ending inside the period, oldest first. */
   blocks: { from: string; to: string; done: number; extra: number; doneSets: number }[]
-  /** Block in progress (it ends after the period's last day), counted so far. */
+  /** Week in progress (it ends after the period's last day), counted so far. */
   partial: { from: string; to: string; done: number; extra: number; doneSets: number } | null
   plannedSets: number
 }
@@ -374,8 +390,8 @@ function hasWork(w: Workout): boolean {
 }
 
 /**
- * Adherence per routine over 7-day blocks counted from the routine's first logged session
- * (week 1 = first session day + 6 days, and so on), so a week of the routine is never split.
+ * Adherence per routine over calendar weeks (Monday–Sunday, local time), from the week of the
+ * routine's first logged session. The week containing the period's last day, if not over, is partial.
  * A block is complete when each mandatory template was done at least once (on any day: moving
  * a session doesn't matter); optional sessions are counted as extras, never as missing.
  */
@@ -406,7 +422,7 @@ export function routineAdherence(templates: Template[], workouts: Workout[], p: 
     }
     const blocks: RoutineAdherence['blocks'] = []
     let partial: RoutineAdherence['partial'] = null
-    for (let f = start; f <= p.to; f = addDays(f, 7)) {
+    for (let f = weekStart(start); f <= p.to; f = addDays(f, 7)) {
       const to = addDays(f, 6)
       if (to < p.from) continue
       if (to <= p.to) blocks.push({ from: f, to, ...count(f, to) })
@@ -416,4 +432,34 @@ export function routineAdherence(templates: Template[], workouts: Workout[], p: 
     out.push({ routine, mandatory, optional, start, blocks, partial, plannedSets })
   }
   return out.sort((a, b) => a.routine.localeCompare(b.routine, 'it'))
+}
+
+export interface PlanVsDone {
+  name: string
+  /** Equivalent sets done (all working sets of the week, any template or none). */
+  done: number
+  /** Equivalent sets planned by the routine's templates for one week. */
+  planned: number
+  volume: MuscleVolume
+}
+
+/**
+ * Planned vs done per muscle group for one calendar week, with the same attribution rules
+ * (muscleVolume) on both sides. Done includes every workout of the week; planned comes from
+ * the given templates. No ratio is computed, so a zero target needs no special case.
+ */
+export function planVsDone(planTemplates: Template[], weekWorkouts: Workout[], exMap: Map<string, Exercise>): PlanVsDone[] {
+  const planned = new Map(muscleVolume(templateBlocks(planTemplates), exMap, false).map((r) => [r.name, r.equivalent]))
+  const done = muscleVolume(workoutBlocks(weekWorkouts), exMap)
+  const names = new Set(done.map((r) => r.name))
+  const empty = (name: string): MuscleVolume => ({ name, direct: 0, indirect: 0, equivalent: 0, directDays: 0, indirectOnlyDays: 0, lastDirect: null, contributors: [] })
+  const rows = done.map((v) => ({ name: v.name, done: v.equivalent, planned: planned.get(v.name) ?? 0, volume: v }))
+  for (const [name, eq] of planned) if (!names.has(name)) rows.push({ name, done: 0, planned: eq, volume: empty(name) })
+  return rows.sort((a, b) => b.planned - a.planned || b.done - a.done || a.name.localeCompare(b.name, 'it'))
+}
+
+/** Monday–Sunday week (local dates) containing `date`. */
+export function calendarWeek(date: string): Period {
+  const from = weekStart(date)
+  return { from, to: addDays(from, 6) }
 }

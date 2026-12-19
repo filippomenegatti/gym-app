@@ -4,7 +4,7 @@ import { ExercisePicker } from '../components/ExercisePicker'
 import { IconDown, IconMore, IconNote, IconPlus, IconTrash, IconUp } from '../components/Icons'
 import { NumInput } from '../components/NumInput'
 import { Empty, Modal, TopBar } from '../components/ui'
-import type { EffortScale, Exercise, SetEntry, Workout, WorkoutExercise } from '../lib/db'
+import { fmtRir, type EffortScale, type Exercise, type SetEntry, type Workout, type WorkoutExercise } from '../lib/db'
 import { workoutSummary } from '../lib/stats'
 import { remove, useAutosave, useBodyWeights, useExerciseMap, useProfile, useWorkout, useWorkouts } from '../lib/store'
 import { newSet, newWorkoutExercise, repeatWorkout, SUPERSET_LETTERS, templateFromWorkout } from '../lib/workouts'
@@ -232,8 +232,36 @@ function ExerciseBlock({
   const setSet = (id: string, patch: Partial<SetEntry>) =>
     onChange((e) => ({ ...e, sets: e.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)) }))
   const prevWorking = prev?.sets ?? []
+  // a drop-set segment continues the series above it: no number of its own
+  const isSegment = (s: SetEntry) => !!s.chain && s.chain !== s.id
   let n = 0
-  const labels = we.sets.map((s) => (s.warmup ? 'R' : String(++n)))
+  const labels = we.sets.map((s) => (s.warmup ? 'R' : isSegment(s) ? '↳' : String(++n)))
+  const series = we.sets.filter((s) => !s.warmup && !isSegment(s)).length
+
+  /**
+   * D on a set links it to the series above (shared chain = id of the starting set), so the
+   * sequence counts as one series. Without a valid set above, D is only a flag, as before.
+   */
+  const toggleDrop = (i: number) =>
+    onChange((e) => {
+      const sets = [...e.sets]
+      const s = sets[i]
+      if (s.dropset) {
+        sets[i] = { ...s, dropset: false, chain: undefined }
+        const head = s.chain
+        if (head && head !== s.id && !sets.some((x) => x.chain === head && x.id !== head)) sets[sets.findIndex((x) => x.id === head)] = { ...sets.find((x) => x.id === head)!, chain: undefined }
+      } else {
+        const above = sets[i - 1]
+        if (above && !above.warmup) {
+          const head = above.chain ?? above.id
+          sets[i - 1] = { ...above, chain: head }
+          // if this set was itself starting a sequence, its segments move to the new one
+          for (let j = 0; j < sets.length; j++) if (s.chain && sets[j].chain === s.chain) sets[j] = { ...sets[j], chain: head }
+          sets[i] = { ...s, dropset: true, chain: head }
+        } else sets[i] = { ...s, dropset: true }
+      }
+      return { ...e, sets }
+    })
 
   const fillFromPrev = () =>
     onChange((e) => ({
@@ -258,9 +286,11 @@ function ExerciseBlock({
                 Peso a vuoto {fmtNum(we.baseWeight)} kg: inserisci solo i dischi
               </div>
             )}
+            {!we.target && we.rirTarget && <div className="small muted">Obiettivo: {fmtRir(we.rirTarget)}</div>}
             {we.target && (
               <div className="small muted">
-                Obiettivo: {we.sets.filter((s) => !s.warmup).length} × {we.target}
+                Obiettivo: {series} × {we.target}
+                {we.rirTarget && ` · ${fmtRir(we.rirTarget)}`}
               </div>
             )}
             {prev && (
@@ -348,7 +378,7 @@ function ExerciseBlock({
                     <button className={`flag f${s.failure ? ' on' : ''}`} aria-pressed={s.failure} title="Cedimento" onClick={() => setSet(s.id, { failure: !s.failure })}>
                       C
                     </button>
-                    <button className={`flag d${s.dropset ? ' on' : ''}`} aria-pressed={s.dropset} title="Drop set" onClick={() => setSet(s.id, { dropset: !s.dropset })}>
+                    <button className={`flag d${s.dropset ? ' on' : ''}`} aria-pressed={s.dropset} title="Drop set" onClick={() => toggleDrop(i)}>
                       D
                     </button>
                   </div>
@@ -357,7 +387,7 @@ function ExerciseBlock({
                   <div className="set-tags">
                     {s.warmup && <span className="set-tag w">Riscaldamento</span>}
                     {s.failure && <span className="set-tag f">Cedimento</span>}
-                    {s.dropset && <span className="set-tag d">Drop set</span>}
+                    {s.dropset && <span className="set-tag d">{isSegment(s) ? 'Drop set · stessa serie' : 'Drop set'}</span>}
                   </div>
                 )}
                 {openNote === s.id && (

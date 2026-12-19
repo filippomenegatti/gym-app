@@ -19,10 +19,23 @@ const STATUS_LABEL: Record<BandStatus, string> = { below: 'sotto', in: 'in fasci
  * contribution of indirect sets (lighter), drawn against the reference band. Tapping a row shows
  * raw counts, frequency and the exercises behind it. Status is written as text, never color alone.
  */
-export function MuscleSets({ rows, weeks, exMap, periodLabel }: { rows: MuscleVolume[]; weeks: number; exMap: Map<string, Exercise>; periodLabel: string }) {
+export function MuscleSets({
+  rows,
+  weeks,
+  exMap,
+  periodLabel,
+  targets,
+}: {
+  rows: MuscleVolume[]
+  weeks: number
+  exMap: Map<string, Exercise>
+  periodLabel: string
+  /** Planned equivalent sets per group: shows "done / planned" with a target mark, and no status. */
+  targets?: Map<string, number>
+}) {
   const [open, setOpen] = useState<string | null>(null)
   const per = (v: number) => v / weeks
-  const max = Math.max(SET_BAND[1] * 1.25, ...rows.map((r) => per(r.equivalent) * 1.05))
+  const max = Math.max(SET_BAND[1] * 1.25, ...rows.map((r) => per(r.equivalent) * 1.05), ...[...(targets?.values() ?? [])].map((t) => t * 1.05))
   const pct = (v: number) => `${(v / max) * 100}%`
   const today = todayISO()
   return (
@@ -31,6 +44,7 @@ export function MuscleSets({ rows, weeks, exMap, periodLabel }: { rows: MuscleVo
         const st = bandStatus(per(r.equivalent))
         const isOpen = open === r.name
         const ind = r.indirect * SET_WEIGHTS.secondary
+        const target = targets?.get(r.name) ?? 0
         return (
           <div key={r.name} className={`ms-item${isOpen ? ' open' : ''}`}>
             <button
@@ -38,24 +52,37 @@ export function MuscleSets({ rows, weeks, exMap, periodLabel }: { rows: MuscleVo
               className="ms-row"
               aria-expanded={isOpen}
               onClick={() => setOpen(isOpen ? null : r.name)}
-              title={`${r.name}: ${fmtNum(per(r.equivalent))} serie equivalenti a settimana · ${STATUS_LABEL[st]}`}
+              title={
+                targets
+                  ? `${r.name}: ${fmtNum(r.equivalent)} serie equivalenti svolte su ${fmtNum(target)} pianificate`
+                  : `${r.name}: ${fmtNum(per(r.equivalent))} serie equivalenti a settimana · ${STATUS_LABEL[st]}`
+              }
             >
               <div className="ms-name">{r.name}</div>
               <div className="ms-track">
                 <div className="ms-band" style={{ left: pct(SET_BAND[0]), width: pct(SET_BAND[1] - SET_BAND[0]) }} />
                 {r.direct > 0 && <div className="ms-bar" style={{ width: pct(per(r.direct)) }} />}
                 {ind > 0 && <div className="ms-bar ind" style={{ left: pct(per(r.direct)), width: pct(per(ind)) }} />}
+                {target > 0 && <div className="ms-target" style={{ left: pct(target) }} />}
               </div>
-              <div className="ms-val">
-                <b>{fmtNum(per(r.equivalent))}</b>
-                <span className={`ms-status ${st}`}>{STATUS_LABEL[st]}</span>
-              </div>
+              {targets ? (
+                <div className="ms-val">
+                  <b>{fmtNum(r.equivalent)}</b>
+                  <span className="ms-status">/ {fmtNum(target)}</span>
+                </div>
+              ) : (
+                <div className="ms-val">
+                  <b>{fmtNum(per(r.equivalent))}</b>
+                  <span className={`ms-status ${st}`}>{STATUS_LABEL[st]}</span>
+                </div>
+              )}
             </button>
             {isOpen && (
               <div className="ms-detail small">
                 <div>
                   <b>{fmtNum(r.direct)}</b> dirette + <b>{fmtNum(r.indirect)}</b> indirette × {fmtNum(SET_WEIGHTS.secondary)} = <b>{fmtNum(r.equivalent)}</b> serie equivalenti {periodLabel}
                   {weeks !== 1 && ` (${fmtNum(per(r.equivalent))} a settimana)`}
+                  {targets && `; pianificate ${fmtNum(target)}`}
                 </div>
                 <div className="muted">
                   Giorni con stimolo diretto: {r.directDays}
@@ -93,6 +120,11 @@ export function MuscleSets({ rows, weeks, exMap, periodLabel }: { rows: MuscleVo
       <div className="ms-legend">
         <span className="ms-legend-key" /> dirette
         <span className="ms-legend-key ind" /> indirette × {fmtNum(SET_WEIGHTS.secondary)}
+        {targets && (
+          <>
+            <span className="ms-legend-target" /> pianificato
+          </>
+        )}
         <span className="ms-legend-band" /> riferimento {SET_BAND[0]}–{SET_BAND[1]}
       </div>
     </div>

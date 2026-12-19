@@ -39,7 +39,7 @@ export async function createFromTemplate(t: Template, date = todayISO()): Promis
   w.name = t.name
   w.templateId = t.id
   const bases = await baseWeights(t.exercises.map((e) => e.exerciseId))
-  w.exercises = t.exercises.map((te) => ({ ...newWorkoutExercise(te.exerciseId, te.sets, bases.get(te.exerciseId)), superset: te.superset, notes: te.notes, target: te.reps }))
+  w.exercises = t.exercises.map((te) => ({ ...newWorkoutExercise(te.exerciseId, te.sets, bases.get(te.exerciseId)), superset: te.superset, notes: te.notes, target: te.reps, rirTarget: te.rir ?? null }))
   return (await save('workouts', w)).id
 }
 
@@ -72,6 +72,7 @@ export async function templateFromWorkout(w: Workout, name: string): Promise<str
       reps: '',
       superset: e.superset,
       notes: e.notes,
+      rir: e.rirTarget ?? null,
     })),
   }
   return (await save('templates', t)).id

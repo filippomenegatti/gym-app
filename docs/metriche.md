@@ -18,7 +18,7 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
 | Tempo dall'ultimo stimolo | **nuovo** (P1, banale) | dettaglio del gruppo | giorni dall'ultima serie diretta; non è una misura di recupero |
 | Aderenza alla routine | **nuovo** | `stats.ts` `routineAdherence`; scheda «Aderenza» | vedi §6 |
 | Volume pianificato per muscolo | **nuovo** (P1) | `Routines.tsx` `PlannedVolume` | stesso algoritmo applicato alle serie delle schede |
-| Pianificato vs svolto | parziale (P1) | scheda «Aderenza» | serie obbligatorie svolte ÷ pianificate, per settimane complete; non ancora per singolo muscolo |
+| Pianificato vs svolto per muscolo | **nuovo (v2)** | `stats.ts` `planVsDone`; vista «Settimana» di «Serie per gruppo muscolare» | vedi §8 |
 | Record personali | c'era | `prHistory` | carico massimo, 1RM stimato, volume seduta; per esercizio (= macchina/variante, perché ogni macchina è un esercizio a sé) |
 | 1RM stimato | c'era | `estimate1RM` | Epley `kg × (1 + rip/30)`, solo fino a 12 ripetizioni |
 | Tonnellaggio | c'era | `ExerciseDetail.tsx` («Volume per seduta») | Σ kg × rip., con peso a vuoto e peso corporeo inclusi; solo nella pagina dell'esercizio |
@@ -42,7 +42,7 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
 ## 3. Semantica delle serie e finestre temporali
 
 - **Serie allenante.** `!warmup && reps > 0`. Le serie di riscaldamento (R) e quelle senza ripetizioni non contano mai nel volume, nei record, nel cedimento o nell'aderenza.
-- **Drop set (D).** Ogni segmento è registrato come riga a sé con il flag D, e **ogni riga conta come serie allenante**. È una scelta esplicita: un drop set da 3 segmenti vale 3 serie. Se si preferisce contarlo 1, basta escludere le righe D successive alla prima; non è stato cambiato per non riscrivere lo storico.
+- **Drop set (D).** Ogni segmento resta una riga a sé con carico e ripetizioni. Dalla v2 i segmenti collegati formano **una sola serie** (vedi §8); le righe D registrate prima della v2 non hanno collegamento e contano ancora una per una.
 - **Superserie.** Ogni esercizio conta le proprie serie; la lettera di superserie non cambia i conteggi.
 - **Esercizi unilaterali.** Convenzione: una riga = una serie fatta con entrambi i lati, con le ripetizioni di un lato. Non c'è un campo «unilaterale», quindi niente viene raddoppiato.
 - **Corpo libero.** Carico = peso corporeo del giorno (l'ultima pesata precedente, altrimenti la prima successiva) + kg inseriti (zavorra; valore negativo per l'assistito).
@@ -77,11 +77,12 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
   - `scheda` e `routine`;
   - `corpo_libero`;
   - `carico_totale_kg` (dischi + peso a vuoto salvato + peso corporeo, se a corpo libero).
+- **Colonne aggiunte nella v2 (in fondo):** `sequenza_drop` (identificativo condiviso dai segmenti di un drop set collegato; vuoto per le serie normali e per lo storico) e `rir_obiettivo` (es. `1-3`, copiato dalla scheda; vuoto se assente).
 - **Cosa manca nel CSV:** i coefficienti (costanti: 1 e 0,5, documentati qui), il flag `facoltativa` delle schede e lo storico delle associazioni (che non esiste, vedi §2).
 - **Backup JSON:** contiene **tutto** (tutte le tabelle, con id, flag, campi nuovi e cancellazioni). È il formato adatto a ricostruire ogni metrica.
 - **Compatibilità:**
   - l'import JSON è invariato;
-  - i campi nuovi (`otherPrimaryGroups`, `routine`, `optional`) sono opzionali, quindi nessuna migrazione del database;
+  - i campi nuovi (`otherPrimaryGroups`, `routine`, `optional`; nella v2 `SetEntry.chain`, `TemplateExercise.rir`, `WorkoutExercise.rirTarget`) sono opzionali, quindi nessuna migrazione del database;
   - i backup e i dispositivi vecchi restano compatibili; un dispositivo non aggiornato ignora i campi nuovi finché non si aggiorna.
 
 ## 6. Routine proposta e aderenza
@@ -102,11 +103,12 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
   - Nessun carico iniziale.
 - **Note.** Ripetizioni obiettivo nel campo «Ripetizioni obiettivo». RIR obiettivo e recupero nelle note di ogni esercizio: multiarticolari RIR 1–3, 2–4 min; isolamento RIR 0–2, 1,5–2 min. Progressione doppia nelle note della scheda; nessun aumento automatico.
 - **Aderenza.**
-  - Le settimane sono blocchi di 7 giorni a partire dal primo allenamento della routine, così una settimana non viene mai spezzata.
+  - Dalla v2 le settimane sono di calendario, da lunedì a domenica (ora locale), a partire dalla settimana della prima seduta della routine. Prima erano blocchi di 7 giorni dalla prima seduta.
   - In ogni blocco conta il numero di schede obbligatorie **diverse** svolte almeno una volta, in qualsiasi giorno. Spostare una seduta non penalizza; ripetere la stessa scheda non compensa quella mancante.
   - Una seduta parziale conta (basta 1 serie allenante); una vuota no.
   - Le facoltative sono «extra» e non entrano mai nel denominatore.
-  - Il blocco in corso è mostrato a parte e non entra nella percentuale.
+  - La settimana in corso è mostrata a parte («finora X su 3») e non entra nella percentuale.
+  - Se la routine inizia a metà settimana, quella prima settimana conta comunque per intero (limite noto).
 
 ### Volume pianificato per muscolo (algoritmo reale, test `planned volume per muscle`)
 
@@ -140,7 +142,7 @@ Nell'app la tabella si vede da Schede → «Volume pianificato» e usa gli eserc
   - `src/components/Routines.tsx`: volume pianificato e finestra della routine;
   - `src/components/ExerciseForm.tsx`: altri gruppi principali;
   - `src/pages/Dashboard.tsx`, `Workouts.tsx`, `TemplateEditor.tsx`, `Settings.tsx` (CSV), `Exercises.tsx`, `ExerciseDetail.tsx`, `ExercisePicker.tsx`.
-- **Test** (`npm test`, eseguiti anche prima di ogni pubblicazione): `src/lib/stats.test.ts`, 23 test. Coprono:
+- **Test** (`npm test`, eseguiti anche prima di ogni pubblicazione): `src/lib/stats.test.ts`, 32 test dopo la v2 (vedi §8). Coprono:
   - 3 principali + 4 secondarie = 5 equivalenti con 4 indirette grezze;
   - RDL = 3 serie fisiche;
   - riscaldamento escluso; nessun doppio conteggio; esercizio senza gruppo; periodo vuoto;
@@ -154,3 +156,41 @@ Nell'app la tabella si vede da Schede → «Volume pianificato» e usa gli eserc
   - associazioni muscolari senza storico;
   - pianificato vs svolto non ancora per muscolo;
   - i gruppi sono testo libero, quindi i sinonimi tra gruppi (es. «Dorso» e «Gran dorsale») restano a carico dell'utente.
+
+## 8. Aggiornamento v2
+
+### Pianificato vs svolto
+
+- **Dove.** Vista «Settimana» della scheda «Serie per gruppo muscolare» (predefinita quando esiste una routine). Ogni gruppo mostra `svolte / pianificate` in serie equivalenti, con un segno sulla barra all'altezza del pianificato.
+- **Periodo.** La settimana di calendario corrente, da lunedì a domenica, in ora locale (`calendarWeek`). Non dipende dal filtro del periodo. Le finestre mobili di 7 giorni e le medie restano nelle altre due viste.
+- **Pianificato.** Le serie delle schede della routine, attribuite con la stessa `muscleVolume` usata per lo svolto. Di default solo le obbligatorie; il controllo «Con facoltative» aggiunge la domenica.
+- **Routine di riferimento.** Quella dell'ultimo allenamento fatto da una sua scheda; se ce n'è più di una, si sceglie da un menu.
+- **Svolto.** Tutte le serie allenanti della settimana, di qualsiasi allenamento, anche fuori routine o di domenica. Riscaldamento escluso.
+- **Settimane parziali e obiettivi a zero.**
+  - Nessun giudizio a settimana in corso: niente «sotto» o «in ritardo», solo il numero.
+  - Nessun rapporto calcolato, quindi nessuna divisione per zero e nessun limite al 100%: un gruppo pianificato a 0 mostra comunque quanto hai fatto (es. `2 / 0`).
+- **Riquadro «Muscoli in fascia».** Con la vista «Settimana» usa gli ultimi 7 giorni, come scritto nel riquadro.
+
+### Drop set
+
+- **Come si registra.** Premendo **D** su una serie, la si collega alla serie sopra: le due condividono `chain`, cioè l'id della serie iniziale. L'editor mostra il segmento con «↳» al posto del numero. Se sopra c'è una serie di riscaldamento o non c'è niente, D resta un semplice flag, come prima.
+- **Volume muscolare, «Serie allenanti», calendario, aderenza e obiettivo «N × rip.».** Una sequenza collegata vale **1 serie**, con i coefficienti dell'esercizio.
+- **Ripetizioni e tonnellaggio.** Includono tutti i segmenti. Esempio: 80×8 → 60×6 → 40×7 = 1 serie, 3 segmenti, 21 ripetizioni, 1.280 kg.
+- **Cedimento.** Denominatore = serie (una sequenza = 1). La sequenza conta come cedimento se almeno un segmento ha C segnato; il cedimento non si deduce mai da D. Stessa regola per la copertura RIR/RPE.
+- **Storico.** Nessuna ricostruzione: le righe D registrate prima della v2 contano ancora una per una. È una discontinuità di metodo; si distinguono dalla colonna CSV `sequenza_drop` vuota.
+- **Limite.** Le medie per serie della tabella «Progressi per esercizio» e della pagina esercizio (ripetizioni e kg medi) restano calcolate per segmento.
+- Contare un drop set come una serie è una convenzione di reporting, non un'equivalenza fisiologica.
+
+### RIR obiettivo
+
+- **Nella scheda.** Ogni esercizio ha due campi facoltativi, «RIR da / a», salvati come intervallo in `TemplateExercise.rir`:
+  - un solo valore = obiettivo esatto;
+  - estremi invertiti = scambiati;
+  - valori limitati a 0–10;
+  - svuotando un campo si cancella l'intervallo.
+- **Nell'allenamento.** Iniziando dalla scheda, l'intervallo viene copiato in `WorkoutExercise.rirTarget` e mostrato accanto all'obiettivo («3 × 6-8 · RIR 1–3»). Non compila mai il RIR effettivo delle serie.
+- **Compatibilità.** Le schede esistenti non hanno il campo e funzionano come prima; le note non vengono convertite. Le schede create d'ora in poi dalla routine proposta hanno RIR 1–3 sui multiarticolari e 0–2 sull'isolamento.
+
+### Test aggiunti
+
+Drop set (esempio 80/60/40, sequenze distinte, storico senza collegamento, cedimento contato una volta); pianificato vs svolto (stessa attribuzione, domenica fuori dal target ma dentro lo svolto, seduta spostata, settimana incompleta, volume extra non limitato, target zero); settimane lunedì–domenica anche al cambio dell'ora; intervalli RIR; aderenza aggiornata alle settimane di calendario.

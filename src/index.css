@@ -992,6 +992,22 @@ button.ms-row {
 .ms-legend-band {
   margin-left: 6px;
 }
+.ms-target {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--text-primary, currentColor);
+}
+.ms-legend-target {
+  width: 3px;
+  height: 12px;
+  margin-left: 6px;
+  border-radius: 2px;
+  background: var(--text-primary, currentColor);
+}
 .ms-name {
   overflow: hidden;
   text-overflow: ellipsis;

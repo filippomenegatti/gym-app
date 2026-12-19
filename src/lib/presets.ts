@@ -193,6 +193,6 @@ export function presetTemplates(preset: Preset, idOf: (key: string) => string): 
     notes: s.notes,
     routine: preset.routine,
     optional: !!s.optional,
-    exercises: s.items.map((it) => ({ id: uid(), exerciseId: idOf(it.key), sets: it.sets, reps: it.reps, superset: '', notes: GUIDE[kind.get(it.key)!] })),
+    exercises: s.items.map((it) => ({ id: uid(), exerciseId: idOf(it.key), sets: it.sets, reps: it.reps, superset: '', notes: GUIDE[kind.get(it.key)!], rir: kind.get(it.key) === 'multi' ? { min: 1, max: 3 } : { min: 0, max: 2 } })),
   }))
 }

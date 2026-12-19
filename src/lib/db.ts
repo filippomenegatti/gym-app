@@ -61,6 +61,17 @@ export interface SetEntry {
   failure: boolean
   dropset: boolean
   notes: string
+  /**
+   * Drop-set sequence: the starting set and its D segments share this value (the starting set's id).
+   * Set when D is toggled in the editor; older records have none and count set by set.
+   */
+  chain?: string
+}
+
+/** Target effort range of a prescription (reps in reserve), e.g. 1–3. */
+export interface RirRange {
+  min: number
+  max: number
 }
 
 export interface WorkoutExercise {
@@ -71,6 +82,8 @@ export interface WorkoutExercise {
   notes: string
   /** Target copied from the template, e.g. "8-10". */
   target?: string
+  /** Target RIR copied from the template; it never fills in the actual RIR of a set. */
+  rirTarget?: RirRange | null
   /**
    * Exercise's empty weight when this workout was logged (snapshot), so changing it later
    * on the exercise doesn't silently rewrite history. Missing = 0.
@@ -94,6 +107,8 @@ export interface TemplateExercise {
   reps: string
   superset: string
   notes: string
+  /** Optional target RIR range; missing = none (notes are never parsed into it). */
+  rir?: RirRange | null
 }
 
 export interface Template extends Owned {
@@ -173,4 +188,19 @@ export function otherPrimaryGroups(ex: RoleSource | undefined): string[] {
 /** Secondary muscle groups of an exercise (only for multi-joint ones). */
 export function secondaryGroups(ex: RoleSource | undefined): string[] {
   return muscleRoles(ex).secondary
+}
+
+/** Valid RIR range from two optional inputs: one value = exact target, swapped if reversed, 0–10. */
+export function rirRange(min: number | null | undefined, max: number | null | undefined): RirRange | null {
+  const clamp = (v: number) => Math.min(10, Math.max(0, Math.round(v)))
+  const a = min == null ? null : clamp(min)
+  const b = max == null ? null : clamp(max)
+  if (a == null && b == null) return null
+  const lo = a ?? b!
+  const hi = b ?? a!
+  return { min: Math.min(lo, hi), max: Math.max(lo, hi) }
+}
+
+export function fmtRir(r: RirRange | null | undefined): string {
+  return !r ? '' : r.min === r.max ? `RIR ${r.min}` : `RIR ${r.min}–${r.max}`
 }

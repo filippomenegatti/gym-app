@@ -4,7 +4,7 @@ import { ExercisePicker } from '../components/ExercisePicker'
 import { IconDown, IconPlus, IconTrash, IconUp } from '../components/Icons'
 import { NumInput } from '../components/NumInput'
 import { Empty, TopBar } from '../components/ui'
-import type { Template, TemplateExercise } from '../lib/db'
+import { rirRange, type Template, type TemplateExercise } from '../lib/db'
 import { distinct, remove, useAutosave, useExerciseMap, useTemplate, useTemplates } from '../lib/store'
 import { createFromTemplate, SUPERSET_LETTERS } from '../lib/workouts'
 import { uid } from '../lib/util'
@@ -118,6 +118,19 @@ function Editor({ initial }: { initial: Template }) {
                     ))}
                   </select>
                 </label>
+              </div>
+              <div className="row" style={{ alignItems: 'flex-end' }}>
+                <label className="field" style={{ width: 70 }}>
+                  <span>RIR da</span>
+                  <NumInput className="input" ariaLabel="RIR obiettivo minimo" integer placeholder="–" value={te.rir?.min ?? null} onChange={(v) => updateEx(te.id, { rir: v == null ? null : rirRange(v, te.rir?.max ?? v) })} />
+                </label>
+                <label className="field" style={{ width: 70 }}>
+                  <span>a</span>
+                  <NumInput className="input" ariaLabel="RIR obiettivo massimo" integer placeholder="–" value={te.rir?.max ?? null} onChange={(v) => updateEx(te.id, { rir: v == null ? null : rirRange(te.rir?.min ?? v, v) })} />
+                </label>
+                <small className="muted" style={{ flex: 1, paddingBottom: 10 }}>
+                  RIR obiettivo, facoltativo
+                </small>
               </div>
               <input className="input" placeholder="Note" value={te.notes} onChange={(e) => updateEx(te.id, { notes: e.target.value })} />
             </div>
