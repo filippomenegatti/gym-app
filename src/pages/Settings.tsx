@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Segmented, TopBar } from '../components/ui'
-import { db, LEGACY_USER, secondaryGroups, TABLES, type EffortScale, type Profile } from '../lib/db'
-import { isWorking } from '../lib/stats'
+import { db, LEGACY_USER, muscleRoles, secondaryGroups, TABLES, type EffortScale, type Profile } from '../lib/db'
+import { bodyWeightAt, effectiveLoad, isWorking } from '../lib/stats'
 import { notify, save, useProfile, USER_COLORS } from '../lib/store'
 import { Avatar, UsersSection, userLabel } from '../components/Users'
 import { connect, disconnect, exportDump, mergeDump, syncNow, useSyncState, type Dump } from '../lib/sync'
@@ -175,8 +175,12 @@ function BackupSection() {
   }
 
   async function exportCSV() {
-    const [workouts, exercises, bws, users] = await Promise.all([db.workouts.toArray(), db.exercises.toArray(), db.bodyWeights.toArray(), db.profile.toArray()])
+    const [workouts, exercises, bws, users, templates] = await Promise.all([db.workouts.toArray(), db.exercises.toArray(), db.bodyWeights.toArray(), db.profile.toArray(), db.templates.toArray()])
     const exMap = new Map(exercises.map((e) => [e.id, e]))
+    const tplMap = new Map(templates.map((t) => [t.id, t]))
+    const owner = (id?: string) => id ?? LEGACY_USER
+    const bwOf = new Map<string, typeof bws>()
+    for (const b of [...bws].filter((b) => !b.deleted).sort((a, b) => a.date.localeCompare(b.date))) bwOf.set(owner(b.userId), [...(bwOf.get(owner(b.userId)) ?? []), b])
     const userName = (id?: string) => users.find((u) => u.id === (id ?? LEGACY_USER))?.name ?? ''
     const liveUser = (id?: string) => !users.find((u) => u.id === (id ?? LEGACY_USER))?.deleted
     const esc = (v: unknown) => {
@@ -184,13 +188,18 @@ function BackupSection() {
       return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     }
     const num = (n: number | null) => (n == null ? '' : String(n).replace('.', ','))
-    const rows = [['utente', 'data', 'allenamento', 'esercizio', 'gruppo', 'gruppi_secondari', 'serie', 'kg', 'peso_a_vuoto', 'ripetizioni', 'rpe', 'rir', 'riscaldamento', 'cedimento', 'dropset', 'superserie', 'note']]
+    const rows = [['utente', 'data', 'allenamento', 'esercizio', 'gruppo', 'gruppi_secondari', 'serie', 'kg', 'peso_a_vuoto', 'ripetizioni', 'rpe', 'rir', 'riscaldamento', 'cedimento', 'dropset', 'superserie', 'note', 'id_allenamento', 'id_esercizio', 'gruppi_principali', 'scheda', 'routine', 'corpo_libero', 'carico_totale_kg']]
     for (const w of workouts.filter((w) => !w.deleted && liveUser(w.userId)).sort((a, b) => a.date.localeCompare(b.date)))
       for (const we of w.exercises)
         we.sets.forEach((s, i) => {
           if (!isWorking(s) && !s.warmup) return
           const ex = exMap.get(we.exerciseId)
-          rows.push([userName(w.userId), w.date, w.name, ex?.name ?? '', ex?.muscleGroup ?? '', secondaryGroups(ex).join(', '), String(i + 1), num(s.weight), num(we.baseWeight ?? 0), num(s.reps), num(s.rpe), num(s.rir), s.warmup ? 'sì' : '', s.failure ? 'sì' : '', s.dropset ? 'sì' : '', we.superset, s.notes])
+          const tpl = w.templateId ? tplMap.get(w.templateId) : undefined
+          const load = s.weight == null && !ex?.bodyweight ? null : effectiveLoad(s, ex, bodyWeightAt(bwOf.get(owner(w.userId)) ?? [], w.date), we.baseWeight ?? 0)
+          rows.push([
+            userName(w.userId), w.date, w.name, ex?.name ?? '', ex?.muscleGroup ?? '', secondaryGroups(ex).join(', '), String(i + 1), num(s.weight), num(we.baseWeight ?? 0), num(s.reps), num(s.rpe), num(s.rir), s.warmup ? 'sì' : '', s.failure ? 'sì' : '', s.dropset ? 'sì' : '', we.superset, s.notes,
+            w.id, we.exerciseId, muscleRoles(ex).primary.join(', '), tpl?.name ?? '', tpl?.routine ?? '', ex?.bodyweight ? 'sì' : '', num(load == null ? null : Math.round(load * 100) / 100),
+          ])
         })
     download(`liftly-serie-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(esc).join(';')).join('\n'), 'text/csv')
     const bwRows = [['utente', 'data', 'peso_kg'], ...bws.filter((b) => !b.deleted && liveUser(b.userId)).sort((a, b) => a.date.localeCompare(b.date)).map((b) => [esc(userName(b.userId)), b.date, num(b.weight)])]

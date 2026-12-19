@@ -5,7 +5,7 @@ import { IconDown, IconPlus, IconTrash, IconUp } from '../components/Icons'
 import { NumInput } from '../components/NumInput'
 import { Empty, TopBar } from '../components/ui'
 import type { Template, TemplateExercise } from '../lib/db'
-import { remove, useAutosave, useExerciseMap, useTemplate } from '../lib/store'
+import { distinct, remove, useAutosave, useExerciseMap, useTemplate, useTemplates } from '../lib/store'
 import { createFromTemplate, SUPERSET_LETTERS } from '../lib/workouts'
 import { uid } from '../lib/util'
 
@@ -26,6 +26,7 @@ export function TemplateEditorPage() {
 function Editor({ initial }: { initial: Template }) {
   const nav = useNavigate()
   const exMap = useExerciseMap()
+  const routines = distinct((useTemplates() ?? []).map((x) => x.routine ?? ''))
   const [t, setT] = useState(initial)
   const [picker, setPicker] = useState(false)
 
@@ -57,6 +58,26 @@ function Editor({ initial }: { initial: Template }) {
             <input className="input" value={t.name} onChange={(e) => update((t) => ({ ...t, name: e.target.value }))} />
           </label>
           <textarea className="input" placeholder="Note" value={t.notes} onChange={(e) => update((t) => ({ ...t, notes: e.target.value }))} />
+          <label className="field">
+            <span>Routine (facoltativo)</span>
+            <input className="input" list="dl-routines" placeholder="es. Lower / Upper / Full" value={t.routine ?? ''} onChange={(e) => update((t) => ({ ...t, routine: e.target.value }))} />
+            <datalist id="dl-routines">
+              {routines.map((r) => (
+                <option key={r} value={r} />
+              ))}
+            </datalist>
+            <small className="muted">Le schede con la stessa routine formano la settimana: la dashboard mostra quante sedute fai rispetto a quelle previste.</small>
+          </label>
+          {!!t.routine?.trim() && (
+            <label className="check">
+              <input type="checkbox" checked={!!t.optional} onChange={(e) => update((t) => ({ ...t, optional: e.target.checked }))} />
+              <span>
+                Seduta facoltativa
+                <br />
+                <small className="muted">Conta come extra: se la salti non risulta mancata.</small>
+              </span>
+            </label>
+          )}
         </div>
 
         {t.exercises.map((te, i) => (

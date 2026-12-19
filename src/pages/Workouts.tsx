@@ -1,6 +1,7 @@
 import { memo, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { IconChevron, IconPlus } from '../components/Icons'
+import { PlannedVolume, PresetModal } from '../components/Routines'
 import { Empty, Modal, MoreButton, Segmented, TopBar, useChunked } from '../components/ui'
 import type { BodyWeight, Exercise, Template, Workout } from '../lib/db'
 import { workoutSummary } from '../lib/stats'
@@ -106,33 +107,80 @@ const HistoryItem = memo(function HistoryItem({ w, exMap, bw }: { w: Workout; ex
   )
 })
 
+const WEEKDAYS = ['lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato', 'domenica']
+const weekdayOf = (t: Template) => {
+  const n = t.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const i = WEEKDAYS.findIndex((d) => n.startsWith(d))
+  return i < 0 ? 7 : i
+}
+/** Sessions of a routine in week order when named after a weekday, optional ones last. */
+const byWeekday = (a: Template, b: Template) => Number(!!a.optional) - Number(!!b.optional) || weekdayOf(a) - weekdayOf(b) || a.name.localeCompare(b.name, 'it')
+
 function Templates() {
   const templates = useTemplates()
   const exMap = useExerciseMap()
+  const [preset, setPreset] = useState(false)
+  const [planned, setPlanned] = useState<string | null>(null)
+  const groups = useMemo(() => {
+    const m = new Map<string, Template[]>()
+    for (const t of templates ?? []) {
+      const r = t.routine?.trim() ?? ''
+      m.set(r, [...(m.get(r) ?? []), t])
+    }
+    // routines first (alphabetical), loose templates last; sessions keep their creation order
+    return [...m].sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b, 'it')))
+  }, [templates])
   if (!templates) return null
-  if (!templates.length)
-    return (
-      <Empty>
-        Nessuna scheda.
-        <br />
-        Premi + per crearne una, oppure salva un allenamento come scheda.
-      </Empty>
-    )
   return (
-    <div className="list">
-      {templates.map((t) => (
-        <Link key={t.id} to={`/schede/${t.id}`} className="list-item">
-          <div className="grow">
-            <div className="list-title">{t.name}</div>
-            <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {t.exercises.length} esercizi{t.exercises.length ? ' · ' : ''}
-              {t.exercises.map((e) => exMap.get(e.exerciseId)?.name ?? '?').join(', ')}
+    <>
+      {!templates.length && (
+        <Empty>
+          Nessuna scheda.
+          <br />
+          Premi + per crearne una, oppure salva un allenamento come scheda.
+        </Empty>
+      )}
+      {groups.map(([routine, ts]) => (
+        <div key={routine || '-'}>
+          {(routine || groups.length > 1) && (
+            <div className="group-label row" style={{ justifyContent: 'space-between' }}>
+              <span>{routine || 'Altre schede'}</span>
+              {routine && (
+                <button className="btn ghost small" onClick={() => setPlanned(routine)}>
+                  Volume pianificato
+                </button>
+              )}
             </div>
+          )}
+          <div className="list">
+            {(routine ? [...ts].sort(byWeekday) : ts).map((t) => (
+              <Link key={t.id} to={`/schede/${t.id}`} className="list-item">
+                <div className="grow">
+                  <div className="list-title">
+                    {t.name}
+                    {t.optional && <span className="small muted"> · facoltativa</span>}
+                  </div>
+                  <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {t.exercises.length} esercizi · {t.exercises.reduce((a, e) => a + e.sets, 0)} serie{t.exercises.length ? ' · ' : ''}
+                    {t.exercises.map((e) => exMap.get(e.exerciseId)?.name ?? '?').join(', ')}
+                  </div>
+                </div>
+                <IconChevron />
+              </Link>
+            ))}
           </div>
-          <IconChevron />
-        </Link>
+        </div>
       ))}
-    </div>
+      <button className="btn block" onClick={() => setPreset(true)}>
+        Aggiungi una routine proposta
+      </button>
+      {preset && <PresetModal templates={templates} onClose={() => setPreset(false)} />}
+      {planned && (
+        <Modal title={`Volume pianificato · ${planned}`} onClose={() => setPlanned(null)}>
+          <PlannedVolume templates={templates.filter((t) => t.routine?.trim() === planned)} exMap={exMap} />
+        </Modal>
+      )}
+    </>
   )
 }
 

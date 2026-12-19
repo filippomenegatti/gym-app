@@ -215,6 +215,13 @@ h3 {
 .btn.danger {
   color: var(--danger);
 }
+.btn.small {
+  padding: 4px 10px;
+  min-height: 0;
+  font-size: 0.8rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
 .btn.ghost {
   background: transparent;
   border-color: transparent;
@@ -925,12 +932,65 @@ table.data td {
   flex-direction: column;
   gap: 8px;
 }
+.ms-item.open {
+  background: var(--surface-2);
+  border-radius: 8px;
+  margin: 0 -6px;
+  padding: 0 6px 8px;
+}
 .ms-row {
   display: grid;
   grid-template-columns: minmax(70px, 30%) 1fr 92px;
   align-items: center;
   gap: 8px;
   font-size: 0.85rem;
+}
+button.ms-row {
+  width: 100%;
+  padding: 2px 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+.ms-bar.ind {
+  background: color-mix(in srgb, var(--series-1) 40%, transparent);
+  border-radius: 0 3px 3px 0;
+}
+.ms-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+}
+.ms-contrib {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ms-contrib li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ms-legend-key {
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--series-1);
+}
+.ms-legend-key.ind {
+  background: color-mix(in srgb, var(--series-1) 40%, transparent);
+  margin-left: 6px;
+}
+.ms-legend-band {
+  margin-left: 6px;
 }
 .ms-name {
   overflow: hidden;
@@ -988,6 +1048,7 @@ table.data td {
 }
 .ms-legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 0.75rem;
@@ -1017,4 +1078,21 @@ table.data td {
 .chip.removable svg {
   width: 14px;
   height: 14px;
+}
+
+/* Routine adherence: one cell per 7-day block */
+.adh-weeks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.adh-week {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
 }

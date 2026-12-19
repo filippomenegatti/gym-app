@@ -36,8 +36,13 @@ export interface Exercise extends Owned {
   bodyweight: boolean
   /** Empty bar / machine weight, added to the kg entered (which are then just the plates). */
   baseWeight?: number | null
-  /** Multi-joint: muscleGroup is the primary group, secondaryGroups count half a set each. */
+  /**
+   * Multi-joint: muscleGroup is the main primary group; otherPrimaryGroups are further primary
+   * groups (a full set each, e.g. RDL: hamstrings + glutes); secondaryGroups count half a set each.
+   * Only read when compound is true.
+   */
   compound?: boolean
+  otherPrimaryGroups?: string[]
   secondaryGroups?: string[]
 }
 
@@ -95,6 +100,10 @@ export interface Template extends Owned {
   name: string
   notes: string
   exercises: TemplateExercise[]
+  /** Templates with the same routine name form a weekly routine (used for adherence). */
+  routine?: string
+  /** Optional session of the routine: shown as an extra, never as a missed session. */
+  optional?: boolean
 }
 
 export const TABLES = ['profile', 'exercises', 'bodyWeights', 'workouts', 'templates'] as const
@@ -121,11 +130,47 @@ export class GymDB extends Dexie {
 
 export const db = new GymDB()
 
-/** Secondary muscle groups of an exercise (only for multi-joint ones). */
-export function secondaryGroups(ex: Pick<Exercise, 'compound' | 'secondaryGroups' | 'muscleGroup'> | undefined): string[] {
-  if (!ex?.compound) return []
-  return [...new Set((ex.secondaryGroups ?? []).map((g) => g.trim()).filter((g) => g && g !== ex.muscleGroup.trim()))]
+/**
+ * Weight of one working set for each role of a muscle group ("fractional" set counting).
+ * Weights are not normalized: one set of RDL counts fully for both hamstrings and glutes.
+ */
+export const SET_WEIGHTS = { primary: 1, secondary: 0.5 } as const
+
+/** Weight of one set for the secondary groups. */
+export const SECONDARY_SET_WEIGHT = SET_WEIGHTS.secondary
+
+type RoleSource = Pick<Exercise, 'compound' | 'muscleGroup'> & Partial<Pick<Exercise, 'otherPrimaryGroups' | 'secondaryGroups'>>
+
+/** Trimmed, without blanks and case-insensitive duplicates (first spelling wins), minus `exclude`. */
+function cleanGroups(list: (string | undefined)[], exclude: string[] = []): string[] {
+  const seen = new Set(exclude.map((g) => g.toLowerCase()))
+  const out: string[] = []
+  for (const raw of list) {
+    const g = raw?.trim()
+    if (!g || seen.has(g.toLowerCase())) continue
+    seen.add(g.toLowerCase())
+    out.push(g)
+  }
+  return out
 }
 
-/** Weight of one set for the secondary groups ("fractional" set counting). */
-export const SECONDARY_SET_WEIGHT = 0.5
+/**
+ * Muscle groups of an exercise by role. A group listed as both primary and secondary counts
+ * as primary only; a group listed twice counts once. No primary group = unassigned exercise.
+ */
+export function muscleRoles(ex: RoleSource | undefined): { primary: string[]; secondary: string[] } {
+  if (!ex) return { primary: [], secondary: [] }
+  const primary = cleanGroups([ex.muscleGroup, ...(ex.compound ? (ex.otherPrimaryGroups ?? []) : [])])
+  const secondary = ex.compound ? cleanGroups(ex.secondaryGroups ?? [], primary) : []
+  return { primary, secondary }
+}
+
+/** Primary groups besides muscleGroup (only for multi-joint ones). */
+export function otherPrimaryGroups(ex: RoleSource | undefined): string[] {
+  return muscleRoles(ex).primary.slice(ex?.muscleGroup.trim() ? 1 : 0)
+}
+
+/** Secondary muscle groups of an exercise (only for multi-joint ones). */
+export function secondaryGroups(ex: RoleSource | undefined): string[] {
+  return muscleRoles(ex).secondary
+}

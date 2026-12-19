@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { secondaryGroups, type Exercise, type Workout } from '../lib/db'
+import { muscleRoles, otherPrimaryGroups, secondaryGroups, type Exercise, type Workout } from '../lib/db'
 import { distinct, save, useExercises, useWorkouts } from '../lib/store'
 import { fmtNum, uid } from '../lib/util'
 import { IconClose, IconPlus } from './Icons'
@@ -24,6 +24,8 @@ export function ExerciseForm({
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [bodyweight, setBodyweight] = useState(initial?.bodyweight ?? false)
   const [compound, setCompound] = useState(initial?.compound ?? false)
+  const [others, setOthers] = useState<string[]>(initial ? otherPrimaryGroups({ ...initial, compound: true }) : [])
+  const [newOther, setNewOther] = useState('')
   const [secondary, setSecondary] = useState<string[]>(initial ? secondaryGroups({ ...initial, compound: true }) : [])
   const [newSecondary, setNewSecondary] = useState('')
   const [baseWeight, setBaseWeight] = useState<number | null>(initial?.baseWeight ?? null)
@@ -34,15 +36,12 @@ export function ExerciseForm({
   const stale: Workout[] = initial
     ? workouts.filter((w) => w.exercises.some((e) => e.exerciseId === initial.id && (e.baseWeight ?? 0) !== newBase))
     : []
-  const groups = distinct(all.flatMap((e) => [e.muscleGroup, ...secondaryGroups(e)]))
+  const groups = distinct(all.flatMap((e) => [...muscleRoles(e).primary, ...secondaryGroups(e)]))
   const equipments = distinct(all.map((e) => e.equipment))
   const duplicate = all.some((e) => e.id !== initial?.id && e.name.trim().toLowerCase() === name.trim().toLowerCase())
 
-  function addSecondary() {
-    const g = newSecondary.trim()
-    if (g && g.toLowerCase() !== muscleGroup.trim().toLowerCase() && !secondary.some((x) => x.toLowerCase() === g.toLowerCase())) setSecondary([...secondary, g])
-    setNewSecondary('')
-  }
+  // a group typed but not confirmed with + is kept too; primary wins over secondary
+  const roles = () => muscleRoles({ compound, muscleGroup, otherPrimaryGroups: [...others, newOther], secondaryGroups: [...secondary, newSecondary] })
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -56,8 +55,8 @@ export function ExerciseForm({
       notes: notes.trim(),
       bodyweight,
       compound,
-      // a group typed but not confirmed with + is kept too
-      secondaryGroups: compound ? secondaryGroups({ compound, muscleGroup, secondaryGroups: [...secondary, newSecondary] }) : [],
+      otherPrimaryGroups: compound ? roles().primary.slice(muscleGroup.trim() ? 1 : 0) : [],
+      secondaryGroups: compound ? roles().secondary : [],
       baseWeight: baseWeight && baseWeight > 0 ? baseWeight : null,
     })
     if (applyPast)
@@ -96,39 +95,27 @@ export function ExerciseForm({
           <input className="input" list="dl-groups" value={muscleGroup} onChange={(e) => setMuscleGroup(e.target.value)} placeholder="Scegli o scrivine uno nuovo" />
         </label>
         {compound && (
-          <div className="field">
-            <span>Gruppi secondari (ogni serie conta 0,5)</span>
-            {secondary.length > 0 && (
-              <div className="row wrap">
-                {secondary.map((g) => (
-                  <span key={g} className="chip removable">
-                    {g}
-                    <button type="button" aria-label={`Rimuovi ${g}`} onClick={() => setSecondary(secondary.filter((x) => x !== g))}>
-                      <IconClose />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            <div className="row">
-              <input
-                className="input"
-                list="dl-groups"
-                value={newSecondary}
-                onChange={(e) => setNewSecondary(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addSecondary()
-                  }
-                }}
-                placeholder="Aggiungi un gruppo secondario"
-              />
-              <button type="button" className="btn" aria-label="Aggiungi gruppo secondario" onClick={addSecondary} disabled={!newSecondary.trim()}>
-                <IconPlus />
-              </button>
-            </div>
-          </div>
+          <>
+            <GroupList
+              label="Altri gruppi principali (ogni serie conta 1)"
+              hint="Solo se l'esercizio allena davvero a pieno più gruppi (es. RDL: femorali e glutei)."
+              placeholder="Aggiungi un gruppo principale"
+              list={others}
+              setList={setOthers}
+              text={newOther}
+              setText={setNewOther}
+              exclude={[muscleGroup]}
+            />
+            <GroupList
+              label="Gruppi secondari (ogni serie conta 0,5)"
+              placeholder="Aggiungi un gruppo secondario"
+              list={secondary}
+              setList={setSecondary}
+              text={newSecondary}
+              setText={setNewSecondary}
+              exclude={[muscleGroup, ...others]}
+            />
+          </>
         )}
         <label className="field">
           <span>Attrezzo / tipo</span>
@@ -177,5 +164,68 @@ export function ExerciseForm({
         </button>
       </form>
     </Modal>
+  )
+}
+
+function GroupList({
+  label,
+  hint,
+  placeholder,
+  list,
+  setList,
+  text,
+  setText,
+  exclude,
+}: {
+  label: string
+  hint?: string
+  placeholder: string
+  list: string[]
+  setList: (l: string[]) => void
+  text: string
+  setText: (t: string) => void
+  exclude: string[]
+}) {
+  const add = () => {
+    const g = text.trim()
+    const taken = [...exclude, ...list].map((x) => x.trim().toLowerCase())
+    if (g && !taken.includes(g.toLowerCase())) setList([...list, g])
+    setText('')
+  }
+  return (
+    <div className="field">
+      <span>{label}</span>
+      {list.length > 0 && (
+        <div className="row wrap">
+          {list.map((g) => (
+            <span key={g} className="chip removable">
+              {g}
+              <button type="button" aria-label={`Rimuovi ${g}`} onClick={() => setList(list.filter((x) => x !== g))}>
+                <IconClose />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="row">
+        <input
+          className="input"
+          list="dl-groups"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add()
+            }
+          }}
+          placeholder={placeholder}
+        />
+        <button type="button" className="btn" aria-label={placeholder.replace('un ', '')} onClick={add} disabled={!text.trim()}>
+          <IconPlus />
+        </button>
+      </div>
+      {hint && <small className="muted">{hint}</small>}
+    </div>
   )
 }

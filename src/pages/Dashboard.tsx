@@ -2,23 +2,28 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarsChart, ChartCard } from '../components/Charts'
 import { TrainingHeatmap } from '../components/Heatmap'
-import { secondaryGroups, SECONDARY_SET_WEIGHT, type BodyWeight, type Exercise, type Workout } from '../lib/db'
+import type { BodyWeight, Exercise, Template, Workout } from '../lib/db'
 import { bandStatus, MuscleSets, SET_BAND } from '../components/MuscleSets'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
 import { Empty, Segmented, Tile, TopBar } from '../components/ui'
 import {
   bodyWeightAt,
+  effortStats,
   exerciseSessions,
   inPeriod,
-  isWorking,
+  muscleVolume,
+  NO_GROUP,
   prHistory,
+  routineAdherence,
+  type Period,
   streak7,
   windowIndex,
   windows7,
+  workoutBlocks,
   workoutSummary,
   type PRKind,
 } from '../lib/stats'
-import { useBodyWeights, useExerciseMap, useProfile, useWorkouts } from '../lib/store'
+import { useBodyWeights, useExerciseMap, useProfile, useTemplates, useWorkouts } from '../lib/store'
 import { addDays, daysBetween, fmtKg, fmtNum, fmtShort, fmtShortYear, memoLast, todayISO } from '../lib/util'
 
 type MsView = 'last7' | 'avg'
@@ -34,6 +39,7 @@ export function DashboardPage() {
   const workouts = useWorkouts()
   const bw = useBodyWeights()
   const exMap = useExerciseMap()
+  const templates = useTemplates()
   const firstDate = workouts?.length ? workouts[workouts.length - 1].date : null
   const [msView, setMsViewState] = useState<MsView>(() => (localStorage.getItem('gym.muscleView') === 'avg' ? 'avg' : 'last7'))
   const setMsView = (v: MsView) => {
@@ -71,9 +77,10 @@ export function DashboardPage() {
     )
 
   const p = period.period
-  const { inP, setsByWorkout, totalSets, weeks, latestBW, bwStart, weekly, groupViews, progress, prs, streak } = dashboardData(workouts, bw, exMap, p.from, p.to)
-  const { groups, inBand, namedGroups } = groupViews[msView]
-  const msWhen = msView === 'last7' ? `ultimi 7 giorni (${fmtShort(addDays(p.to, -6))} – ${fmtShort(p.to)})` : 'media nel periodo'
+  const { inP, setsByWorkout, totalSets, weeks, start, latestBW, bwStart, weekly, groupViews, effort, progress, prs, streak } = dashboardData(workouts, bw, exMap, p.from, p.to)
+  const { groups, inBand, namedGroups, divisor } = groupViews[msView]
+  const coverage = start > p.from ? ` · storico di ${daysBetween(start, p.to) + 1} giorni` : ''
+  const msWhen = msView === 'last7' ? `ultimi 7 giorni (${fmtShort(addDays(p.to, -6))} – ${fmtShort(p.to)})` : `media su ${fmtNum(weeks)} settimane${coverage}`
 
   return (
     <>
@@ -86,6 +93,13 @@ export function DashboardPage() {
           <Tile label="Serie allenanti" value={fmtNum(totalSets, 0)} sub={`${fmtNum(totalSets / weeks)} a settimana`} />
           {namedGroups > 0 && (
             <Tile label="Muscoli in fascia" value={`${inBand} su ${namedGroups}`} sub={`${msView === 'last7' ? 'ultimi 7 giorni' : 'media nel periodo'} · fascia ${SET_BAND[0]}\u2060–\u2060${SET_BAND[1]} serie`} />
+          )}
+          {effort.sets > 0 && (
+            <Tile
+              label="Serie a cedimento"
+              value={`${fmtNum((effort.failure / effort.sets) * 100, 0)}%`}
+              sub={`${effort.failure} su ${effort.sets} allenanti · ${profile.effortScale === 'rpe' ? 'RPE' : 'RIR'} segnato nel ${fmtNum((effort.effortKnown / effort.sets) * 100, 0)}%`}
+            />
           )}
           <Tile label="Costanza" value={`${streak} sett.`} sub="di 7 giorni consecutive, ognuna con almeno un allenamento" />
           {latestBW && (
@@ -101,16 +115,21 @@ export function DashboardPage() {
           <TrainingHeatmap workouts={workouts} period={p} setsByWorkout={setsByWorkout} />
         </ChartCard>
 
+        {templates && <RoutineCards templates={templates} workouts={workouts} period={p} />}
+
         {inP.length === 0 ? (
           <Empty>Nessun allenamento nel periodo selezionato.</Empty>
         ) : (
           <>
             {groups.length > 0 && (
-              <ChartCard title="Serie a settimana per gruppo muscolare" sub={`${msWhen} · riscaldamento escluso · per i multiarticolari i gruppi secondari contano mezza serie`}>
+              <ChartCard
+                title="Serie per gruppo muscolare"
+                sub={`serie equivalenti a settimana · ${msWhen} · riscaldamento escluso · tocca un gruppo per il dettaglio`}
+              >
                 <div style={{ marginBottom: 10 }}>
                   <Segmented value={msView} options={MS_OPTIONS} onChange={setMsView} />
                 </div>
-                <MuscleSets rows={groups} periodLabel={msView === 'last7' ? 'negli ultimi 7 giorni' : 'nel periodo'} />
+                <MuscleSets rows={groups} weeks={divisor} exMap={exMap} periodLabel={msView === 'last7' ? 'negli ultimi 7 giorni' : 'nel periodo'} />
               </ChartCard>
             )}
             <ChartCard title="Serie allenanti per settimana" sub={`blocchi di 7 giorni; l'ultimo termina il ${fmtShortYear(p.to)}`}>
@@ -213,10 +232,11 @@ const dashboardData = memoLast((workouts: Workout[], bw: BodyWeight[], exMap: Ma
 
   // Sets per muscle group: the last 7 days of the period, and the weekly average over the period
   const last7 = { from: addDays(p.to, -6), to: p.to }
-  const groupViews: Record<MsView, ReturnType<typeof muscleGroups>> = {
-    last7: muscleGroups(workouts.filter((w) => inPeriod(w.date, last7)), exMap, 1),
-    avg: muscleGroups(inP, exMap, weeks),
+  const groupViews: Record<MsView, ReturnType<typeof muscleView>> = {
+    last7: muscleView(workouts.filter((w) => inPeriod(w.date, last7)), exMap, 1),
+    avg: muscleView(inP, exMap, weeks),
   }
+  const effort = effortStats(inP)
 
   // Progress per exercise in the period
   const exIds = new Set(inP.flatMap((w) => w.exercises.map((e) => e.exerciseId)))
@@ -246,28 +266,62 @@ const dashboardData = memoLast((workouts: Workout[], bw: BodyWeight[], exMap: Ma
     .reverse()
     .slice(0, 10)
 
-  return { inP, setsByWorkout, totalSets, weeks, latestBW, bwStart, weekly, groupViews, progress, prs, streak: streak7(workouts) }
+  return { inP, setsByWorkout, totalSets, weeks, start, latestBW, bwStart, weekly, groupViews, effort, progress, prs, streak: streak7(workouts) }
 })
 
-/** Working sets per muscle group: 1 for the primary group, 0.5 for each secondary group (multi-joint). */
-function muscleGroups(list: Workout[], exMap: Map<string, Exercise>, weeks: number) {
-  const groupSets = new Map<string, number>()
-  const add = (g: string, n: number) => groupSets.set(g, (groupSets.get(g) ?? 0) + n)
-  for (const w of list)
-    for (const we of w.exercises) {
-      const ex = exMap.get(we.exerciseId)
-      const n = we.sets.filter(isWorking).length
-      if (!n) continue
-      add(ex?.muscleGroup || 'Senza gruppo', n)
-      for (const g of secondaryGroups(ex)) add(g, n * SECONDARY_SET_WEIGHT)
-    }
-  // Every group the user trains shows up, even at 0 sets: that's exactly what to notice.
-  for (const e of exMap.values())
-    if (!e.deleted) for (const g of [e.muscleGroup, ...secondaryGroups(e)]) if (g && !groupSets.has(g)) groupSets.set(g, 0)
-  const groups = [...groupSets]
-    .map(([name, total]) => ({ name, total, perWeek: total / weeks }))
-    .sort((a, b) => b.perWeek - a.perWeek || a.name.localeCompare(b.name, 'it'))
-  const inBand = groups.filter((g) => g.name !== 'Senza gruppo' && bandStatus(g.perWeek) === 'in').length
-  const namedGroups = groups.filter((g) => g.name !== 'Senza gruppo').length
-  return { groups, inBand, namedGroups }
+/** Muscle volume of some workouts; `divisor` turns totals into per-week values. */
+function muscleView(list: Workout[], exMap: Map<string, Exercise>, divisor: number) {
+  const groups = muscleVolume(workoutBlocks(list), exMap).sort((a, b) => b.equivalent - a.equivalent || a.name.localeCompare(b.name, 'it'))
+  const named = groups.filter((g) => g.name !== NO_GROUP)
+  return { groups, divisor, inBand: named.filter((g) => bandStatus(g.equivalent / divisor) === 'in').length, namedGroups: named.length }
+}
+
+/** Adherence to each routine (templates sharing a routine name) that has been started. */
+function RoutineCards({ templates, workouts, period }: { templates: Template[]; workouts: Workout[]; period: Period }) {
+  const list = routineAdherence(templates, workouts, period)
+  return (
+    <>
+      {list.map((r) => {
+        const expected = r.blocks.length * r.mandatory.length
+        const done = r.blocks.reduce((a, b) => a + b.done, 0)
+        const extra = r.blocks.reduce((a, b) => a + b.extra, 0) + (r.partial?.extra ?? 0)
+        const doneSets = r.blocks.reduce((a, b) => a + b.doneSets, 0)
+        return (
+          <section key={r.routine} className="card stack" style={{ gap: 8 }}>
+            <h2>Aderenza · {r.routine}</h2>
+            <div className="chart-sub muted small">
+              Settimane di 7 giorni dal primo allenamento della routine ({fmtShortYear(r.start)}); conta ogni seduta obbligatoria fatta almeno una volta, in qualsiasi giorno.
+              {r.optional.length > 0 && ' Le facoltative sono extra: saltarle non abbassa l\'aderenza.'}
+            </div>
+            {expected > 0 && (
+              <div className="tiles">
+                <Tile label="Sedute obbligatorie" value={`${done} su ${expected}`} sub={`${fmtNum((done / expected) * 100, 0)}% in ${r.blocks.length} ${r.blocks.length === 1 ? 'settimana' : 'settimane'}`} />
+                <Tile label="Serie obbligatorie" value={`${doneSets} su ${r.plannedSets * r.blocks.length}`} sub="svolte su pianificate, riscaldamento escluso" />
+                {r.optional.length > 0 && <Tile label="Sedute facoltative" value={extra} sub="extra nel periodo" />}
+              </div>
+            )}
+            {r.blocks.length > 0 && (
+              <div className="adh-weeks">
+                {r.blocks.map((b) => (
+                  <div key={b.from} className="adh-week" title={`${fmtShort(b.from)} – ${fmtShortYear(b.to)}`}>
+                    <span className="muted small">{fmtShort(b.from)}</span>
+                    <b>
+                      {b.done}/{r.mandatory.length}
+                    </b>
+                    {b.extra > 0 && <span className="small muted">+{b.extra}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+            {r.partial && (
+              <div className="small">
+                Settimana in corso ({fmtShort(r.partial.from)} – {fmtShort(r.partial.to)}): {r.partial.done} su {r.mandatory.length} obbligatorie
+                {r.partial.extra > 0 && ` + ${r.partial.extra} facoltativa`}.
+              </div>
+            )}
+          </section>
+        )
+      })}
+    </>
+  )
 }

@@ -27,7 +27,10 @@ I dati stanno nel browser (IndexedDB) e, se attivi la sincronizzazione, nel tuo 
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # build di produzione in dist/
+npm test         # test delle statistiche (vitest)
 ```
+
+Regole di calcolo, campi dei dati ed export: [docs/metriche.md](docs/metriche.md).
 
 Stack: React + TypeScript + Vite, Dexie (IndexedDB), grafici SVG scritti a mano, vite-plugin-pwa.
 

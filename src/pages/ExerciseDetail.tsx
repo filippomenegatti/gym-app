@@ -6,7 +6,7 @@ import { IconEdit } from '../components/Icons'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
 import { Empty, Tile, TopBar } from '../components/ui'
 import { exerciseSessions, inPeriod, isWorking } from '../lib/stats'
-import { secondaryGroups } from '../lib/db'
+import { muscleRoles, secondaryGroups } from '../lib/db'
 import { remove, useBodyWeights, useExerciseMap, useWorkouts } from '../lib/store'
 import { fmtDate, fmtKg, fmtNum, fmtShortYear } from '../lib/util'
 
@@ -73,7 +73,12 @@ export function ExerciseDetailPage() {
       />
       <div className="stack">
         <div className="row wrap">
-          {ex.muscleGroup && <span className="chip">{ex.muscleGroup}{secondaryGroups(ex).length ? ' (principale)' : ''}</span>}
+          {muscleRoles(ex).primary.map((g) => (
+            <span key={g} className="chip">
+              {g}
+              {ex.compound ? ' (principale)' : ''}
+            </span>
+          ))}
           {secondaryGroups(ex).map((g) => (
             <span key={g} className="chip">
               {g} (secondario)

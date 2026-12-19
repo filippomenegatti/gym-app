@@ -1,4 +1,4 @@
-import type { BodyWeight, Exercise, SetEntry, Workout } from './db'
+import { muscleRoles, SET_WEIGHTS, type BodyWeight, type Exercise, type SetEntry, type Template, type Workout } from './db'
 import { addDays, daysBetween, todayISO } from './util'
 
 /** Epley estimate; only reliable up to ~12 reps, so higher-rep sets are ignored. */
@@ -238,4 +238,182 @@ export function streak7(workouts: Workout[]): number {
   let n = 0
   while (hit.has(n)) n++
   return n
+}
+
+/** Unassigned exercises (no primary group) are grouped under this name. */
+export const NO_GROUP = 'Senza gruppo'
+
+/** Working sets of one exercise on one day: the unit muscle volume is built from. */
+export interface SetBlock {
+  date: string
+  exerciseId: string
+  sets: number
+}
+
+export interface MuscleVolume {
+  name: string
+  /** Working sets where the group is primary. */
+  direct: number
+  /** Raw working sets where the group is secondary (unweighted). */
+  indirect: number
+  /** direct × 1 + indirect × 0.5 (SET_WEIGHTS). */
+  equivalent: number
+  /** Distinct days with at least one direct set. */
+  directDays: number
+  /** Distinct days with indirect sets only. */
+  indirectOnlyDays: number
+  lastDirect: string | null
+  /** Per exercise, sorted by contribution. */
+  contributors: { exerciseId: string; direct: number; indirect: number }[]
+}
+
+/** Working-set blocks of a list of workouts (warm-ups and sets without reps left out). */
+export function workoutBlocks(workouts: Workout[]): SetBlock[] {
+  const out: SetBlock[] = []
+  for (const w of workouts)
+    for (const we of w.exercises) {
+      const sets = we.sets.filter(isWorking).length
+      if (sets) out.push({ date: w.date, exerciseId: we.exerciseId, sets })
+    }
+  return out
+}
+
+/**
+ * Sets per muscle group. Each working set counts once in the physical total, but contributes
+ * to every group of the exercise: SET_WEIGHTS.primary for each primary group, SET_WEIGHTS.secondary
+ * for each secondary one. Groups of live exercises with no sets are listed at 0.
+ */
+export function muscleVolume(blocks: SetBlock[], exMap: Map<string, Exercise>, listAll = true): MuscleVolume[] {
+  type Acc = { direct: number; indirect: number; dDays: Set<string>; iDays: Set<string>; last: string | null; by: Map<string, { direct: number; indirect: number }> }
+  const acc = new Map<string, Acc>()
+  const get = (g: string) => {
+    let a = acc.get(g)
+    if (!a) acc.set(g, (a = { direct: 0, indirect: 0, dDays: new Set(), iDays: new Set(), last: null, by: new Map() }))
+    return a
+  }
+  for (const b of blocks) {
+    const ex = exMap.get(b.exerciseId)
+    const { primary, secondary } = muscleRoles(ex)
+    for (const [groups, role] of [
+      [primary.length ? primary : [NO_GROUP], 'direct'],
+      [secondary, 'indirect'],
+    ] as const)
+      for (const g of groups) {
+        const a = get(g)
+        a[role] += b.sets
+        ;(role === 'direct' ? a.dDays : a.iDays).add(b.date)
+        if (role === 'direct' && (!a.last || b.date > a.last)) a.last = b.date
+        const c = a.by.get(b.exerciseId) ?? { direct: 0, indirect: 0 }
+        c[role] += b.sets
+        a.by.set(b.exerciseId, c)
+      }
+  }
+  if (listAll)
+    for (const e of exMap.values()) {
+      if (e.deleted) continue
+      const { primary, secondary } = muscleRoles(e)
+      for (const g of [...primary, ...secondary]) get(g)
+    }
+  return [...acc].map(([name, a]) => ({
+    name,
+    direct: a.direct,
+    indirect: a.indirect,
+    equivalent: a.direct * SET_WEIGHTS.primary + a.indirect * SET_WEIGHTS.secondary,
+    directDays: a.dDays.size,
+    indirectOnlyDays: [...a.iDays].filter((d) => !a.dDays.has(d)).length,
+    lastDirect: a.last,
+    contributors: [...a.by]
+      .map(([exerciseId, c]) => ({ exerciseId, ...c }))
+      .sort((x, y) => y.direct + y.indirect * SET_WEIGHTS.secondary - (x.direct + x.indirect * SET_WEIGHTS.secondary)),
+  }))
+}
+
+export interface EffortStats {
+  /** Working sets. */
+  sets: number
+  /** Working sets explicitly flagged as taken to failure. */
+  failure: number
+  /** Working sets with RIR or RPE entered (missing ≠ 0). */
+  effortKnown: number
+}
+
+export function effortStats(workouts: Workout[]): EffortStats {
+  const r: EffortStats = { sets: 0, failure: 0, effortKnown: 0 }
+  for (const w of workouts)
+    for (const we of w.exercises)
+      for (const s of we.sets) {
+        if (!isWorking(s)) continue
+        r.sets++
+        if (s.failure) r.failure++
+        if (s.rir != null || s.rpe != null) r.effortKnown++
+      }
+  return r
+}
+
+/** Planned working sets of templates, as set blocks (no date). */
+export function templateBlocks(templates: Template[]): SetBlock[] {
+  return templates.flatMap((t) => t.exercises.filter((e) => e.sets > 0).map((e) => ({ date: t.id, exerciseId: e.exerciseId, sets: e.sets })))
+}
+
+export interface RoutineAdherence {
+  routine: string
+  mandatory: Template[]
+  optional: Template[]
+  /** First day a workout of the routine was logged. */
+  start: string
+  /** Complete 7-day blocks counted from the start, ending inside the period, oldest first. */
+  blocks: { from: string; to: string; done: number; extra: number; doneSets: number }[]
+  /** Block in progress (it ends after the period's last day), counted so far. */
+  partial: { from: string; to: string; done: number; extra: number; doneSets: number } | null
+  plannedSets: number
+}
+
+/** Workouts with at least one working set: an empty workout isn't a session. */
+function hasWork(w: Workout): boolean {
+  return w.exercises.some((e) => e.sets.some(isWorking))
+}
+
+/**
+ * Adherence per routine over 7-day blocks counted from the routine's first logged session
+ * (week 1 = first session day + 6 days, and so on), so a week of the routine is never split.
+ * A block is complete when each mandatory template was done at least once (on any day: moving
+ * a session doesn't matter); optional sessions are counted as extras, never as missing.
+ */
+export function routineAdherence(templates: Template[], workouts: Workout[], p: Period): RoutineAdherence[] {
+  const byRoutine = new Map<string, Template[]>()
+  for (const t of templates) {
+    const r = t.routine?.trim()
+    if (!r || t.deleted) continue
+    byRoutine.set(r, [...(byRoutine.get(r) ?? []), t])
+  }
+  const out: RoutineAdherence[] = []
+  for (const [routine, ts] of byRoutine) {
+    const mandatory = ts.filter((t) => !t.optional)
+    const optional = ts.filter((t) => t.optional)
+    const ids = new Set(ts.map((t) => t.id))
+    const mine = workouts.filter((w) => w.templateId && ids.has(w.templateId) && hasWork(w) && w.date <= p.to)
+    if (!mine.length) continue
+    const start = mine.reduce((a, w) => (w.date < a ? w.date : a), mine[0].date)
+    const isMandatory = (w: Workout) => mandatory.some((t) => t.id === w.templateId)
+    const count = (a: string, b: string) => {
+      const inB = mine.filter((w) => w.date >= a && w.date <= b)
+      const req = inB.filter(isMandatory)
+      return {
+        done: new Set(req.map((w) => w.templateId)).size,
+        extra: inB.length - req.length,
+        doneSets: workoutBlocks(req).reduce((m, x) => m + x.sets, 0),
+      }
+    }
+    const blocks: RoutineAdherence['blocks'] = []
+    let partial: RoutineAdherence['partial'] = null
+    for (let f = start; f <= p.to; f = addDays(f, 7)) {
+      const to = addDays(f, 6)
+      if (to < p.from) continue
+      if (to <= p.to) blocks.push({ from: f, to, ...count(f, to) })
+      else partial = { from: f, to, ...count(f, p.to) }
+    }
+    const plannedSets = mandatory.reduce((a, t) => a + t.exercises.reduce((m, e) => m + e.sets, 0), 0)
+    out.push({ routine, mandatory, optional, start, blocks, partial, plannedSets })
+  }
+  return out.sort((a, b) => a.routine.localeCompare(b.routine, 'it'))
 }
