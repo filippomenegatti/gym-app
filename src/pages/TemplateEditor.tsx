@@ -5,7 +5,8 @@ import { IconDown, IconPlus, IconTrash, IconUp } from '../components/Icons'
 import { NumInput } from '../components/NumInput'
 import { Empty, TopBar } from '../components/ui'
 import { rirRange, type Template, type TemplateExercise } from '../lib/db'
-import { distinct, remove, useAutosave, useExerciseMap, useTemplate, useTemplates } from '../lib/store'
+import { distinct, remove, save, useAutosave, useExerciseMap, useTemplate, useTemplates } from '../lib/store'
+import { moveBetweenTemplates, replaceInTemplate } from '../lib/edit'
 import { createFromTemplate, SUPERSET_LETTERS } from '../lib/workouts'
 import { uid } from '../lib/util'
 
@@ -26,9 +27,13 @@ export function TemplateEditorPage() {
 function Editor({ initial }: { initial: Template }) {
   const nav = useNavigate()
   const exMap = useExerciseMap()
-  const routines = distinct((useTemplates() ?? []).map((x) => x.routine ?? ''))
+  const allTemplates = useTemplates() ?? []
+  const routines = distinct(allTemplates.map((x) => x.routine ?? ''))
   const [t, setT] = useState(initial)
   const [picker, setPicker] = useState(false)
+  // row whose exercise is being replaced
+  const [replacing, setReplacing] = useState<string | null>(null)
+  const others = allTemplates.filter((x) => x.id !== t.id)
 
   const { schedule, flush, discard } = useAutosave<Template>('templates')
   const update = (fn: (t: Template) => Template) =>
@@ -47,6 +52,16 @@ function Editor({ initial }: { initial: Template }) {
       ;[arr[i], arr[j]] = [arr[j], arr[i]]
       return { ...t, exercises: arr }
     })
+
+  /** Moves a row to another template: this one is saved right away, the other one gets the row at the end. */
+  async function moveTo(rowId: string, otherId: string) {
+    const other = others.find((x) => x.id === otherId)
+    if (!other) return
+    const res = moveBetweenTemplates(t, other, rowId)
+    update(() => res.from)
+    flush()
+    await save('templates', res.to)
+  }
 
   return (
     <>
@@ -133,6 +148,22 @@ function Editor({ initial }: { initial: Template }) {
                 </small>
               </div>
               <input className="input" placeholder="Note" value={te.notes} onChange={(e) => updateEx(te.id, { notes: e.target.value })} />
+              <div className="row wrap" style={{ gap: 8 }}>
+                <button className="btn sm" onClick={() => setReplacing(te.id)}>
+                  Sostituisci
+                </button>
+                {others.length > 0 && (
+                  <select className="input sm" style={{ flex: '1 1 140px', width: 'auto' }} aria-label="Sposta in un'altra scheda" value="" onChange={(e) => void moveTo(te.id, e.target.value)}>
+                    <option value="">Sposta in un'altra scheda…</option>
+                    {others.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                        {o.routine ? ` (${o.routine})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
           </div>
         ))}
@@ -163,6 +194,16 @@ function Editor({ initial }: { initial: Template }) {
           Elimina scheda
         </button>
       </div>
+      {replacing && (
+        <ExercisePicker
+          title="Sostituisci con"
+          onClose={() => setReplacing(null)}
+          onPick={(ex) => {
+            update((t) => replaceInTemplate(t, replacing, ex.id))
+            setReplacing(null)
+          }}
+        />
+      )}
       {picker && (
         <ExercisePicker
           onClose={() => setPicker(false)}

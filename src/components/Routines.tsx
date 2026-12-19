@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Exercise, Template } from '../lib/db'
-import { matchExercise, presetExerciseRecord, presetTemplates, PRESETS, type Preset } from '../lib/presets'
+import { applyUpdate, findUpdate, matchExercise, presetExerciseRecord, presetTemplates, PRESETS, type Preset, type RoutineUpdate } from '../lib/presets'
 import { muscleVolume, templateBlocks } from '../lib/stats'
 import { save, useExercises } from '../lib/store'
 import { fmtNum } from '../lib/util'
@@ -77,6 +77,8 @@ export function PresetModal({ templates, onClose }: { templates: Template[]; onC
     onClose()
   }
 
+  if (exists) return <RoutineUpdates preset={preset} templates={templates} exercises={exercises} onClose={onClose} />
+
   return (
     <Modal title="Routine proposta" onClose={onClose}>
       <div className="stack">
@@ -125,14 +127,69 @@ export function PresetModal({ templates, onClose }: { templates: Template[]; onC
             </div>
           ))}
         </div>
-        {exists ? (
-          <div className="small" style={{ color: 'var(--danger)' }}>
-            Hai già schede nella routine «{preset.routine}»: modifica quelle, oppure eliminale prima di aggiungerla di nuovo.
-          </div>
+        <button className="btn primary block" disabled={busy} onClick={() => apply(preset)}>
+          Aggiungi {preset.sessions.length} schede{newCount ? ` e ${newCount} esercizi nuovi` : ''}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+/** Updates of a preset still applicable to the user's copy of the routine. */
+export function pendingUpdates(preset: Preset, templates: Template[], exercises: Exercise[]) {
+  return (preset.updates ?? []).flatMap((u) => {
+    const at = findUpdate(preset, u, templates, exercises)
+    return at ? [{ u, ...at }] : []
+  })
+}
+
+/**
+ * The routine already exists: offers the preset's later changes, one by one, on confirmation.
+ * Only the affected template row changes; logged workouts are untouched.
+ */
+function RoutineUpdates({ preset, templates, exercises, onClose }: { preset: Preset; templates: Template[]; exercises: Exercise[]; onClose: () => void }) {
+  const pending = pendingUpdates(preset, templates, exercises)
+  const [overrides, setChoice] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const choiceFor = (u: RoutineUpdate) => (u.id in overrides ? overrides[u.id] : (matchExercise(preset.exercises.find((e) => e.key === u.with)!, exercises)?.id ?? ''))
+
+  async function apply(u: RoutineUpdate, template: Template, rowId: string) {
+    setBusy(true)
+    const pe = preset.exercises.find((e) => e.key === u.with)!
+    const id = choiceFor(u) || (await save('exercises', presetExerciseRecord(pe, exercises))).id
+    await save('templates', applyUpdate(template, rowId, u, id))
+    setBusy(false)
+  }
+
+  return (
+    <Modal title={`Routine «${preset.routine}»`} onClose={onClose}>
+      <div className="stack">
+        {pending.length === 0 ? (
+          <div className="small muted">La routine è già nelle tue schede e non ci sono aggiornamenti da applicare. Per ricominciare da capo, elimina prima le sue schede.</div>
         ) : (
-          <button className="btn primary block" disabled={busy} onClick={() => apply(preset)}>
-            Aggiungi {preset.sessions.length} schede{newCount ? ` e ${newCount} esercizi nuovi` : ''}
-          </button>
+          pending.map(({ u, template, rowId }) => {
+            const pe = preset.exercises.find((e) => e.key === u.with)!
+            return (
+              <div key={u.id} className="card tight stack" style={{ gap: 8 }}>
+                <div className="list-title">Aggiornamento: {u.title}</div>
+                <div className="small muted">
+                  Scheda «{template.name}»: {u.sets} serie × {u.reps}, RIR {u.rir.min}–{u.rir.max}, {u.notes.replace(/^RIR [^·]*· /, '')}. {pe.primary.join(' e ')}
+                  {pe.secondary.length ? ` + ${pe.secondary.join(', ')}` : ''}. Nessun carico impostato. Gli allenamenti già registrati non cambiano.
+                </div>
+                <select className="input" aria-label={`Esercizio per ${pe.name}`} value={choiceFor(u)} onChange={(e) => setChoice({ ...overrides, [u.id]: e.target.value })}>
+                  <option value="">Crea nuovo: {pe.name}</option>
+                  {exercises.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      Usa: {e.name}
+                    </option>
+                  ))}
+                </select>
+                <button className="btn primary block" disabled={busy} onClick={() => apply(u, template, rowId)}>
+                  Applica
+                </button>
+              </div>
+            )
+          })
         )}
       </div>
     </Modal>

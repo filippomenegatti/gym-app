@@ -188,7 +188,7 @@ function BackupSection() {
       return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     }
     const num = (n: number | null) => (n == null ? '' : String(n).replace('.', ','))
-    const rows = [['utente', 'data', 'allenamento', 'esercizio', 'gruppo', 'gruppi_secondari', 'serie', 'kg', 'peso_a_vuoto', 'ripetizioni', 'rpe', 'rir', 'riscaldamento', 'cedimento', 'dropset', 'superserie', 'note', 'id_allenamento', 'id_esercizio', 'gruppi_principali', 'scheda', 'routine', 'corpo_libero', 'carico_totale_kg', 'sequenza_drop', 'rir_obiettivo']]
+    const rows = [['utente', 'data', 'allenamento', 'esercizio', 'gruppo', 'gruppi_secondari', 'serie', 'kg', 'peso_a_vuoto', 'ripetizioni', 'rpe', 'rir', 'riscaldamento', 'cedimento', 'dropset', 'superserie', 'note', 'id_allenamento', 'id_esercizio', 'gruppi_principali', 'scheda', 'routine', 'corpo_libero', 'carico_totale_kg', 'sequenza_drop', 'rir_obiettivo', 'sostituisce']]
     for (const w of workouts.filter((w) => !w.deleted && liveUser(w.userId)).sort((a, b) => a.date.localeCompare(b.date)))
       for (const we of w.exercises)
         we.sets.forEach((s, i) => {
@@ -198,7 +198,7 @@ function BackupSection() {
           const load = s.weight == null && !ex?.bodyweight ? null : effectiveLoad(s, ex, bodyWeightAt(bwOf.get(owner(w.userId)) ?? [], w.date), we.baseWeight ?? 0)
           rows.push([
             userName(w.userId), w.date, w.name, ex?.name ?? '', ex?.muscleGroup ?? '', secondaryGroups(ex).join(', '), String(i + 1), num(s.weight), num(we.baseWeight ?? 0), num(s.reps), num(s.rpe), num(s.rir), s.warmup ? 'sì' : '', s.failure ? 'sì' : '', s.dropset ? 'sì' : '', we.superset, s.notes,
-            w.id, we.exerciseId, muscleRoles(ex).primary.join(', '), tpl?.name ?? '', tpl?.routine ?? '', ex?.bodyweight ? 'sì' : '', num(load == null ? null : Math.round(load * 100) / 100), s.chain ?? '', we.rirTarget ? (we.rirTarget.min === we.rirTarget.max ? String(we.rirTarget.min) : `${we.rirTarget.min}-${we.rirTarget.max}`) : '',
+            w.id, we.exerciseId, muscleRoles(ex).primary.join(', '), tpl?.name ?? '', tpl?.routine ?? '', ex?.bodyweight ? 'sì' : '', num(load == null ? null : Math.round(load * 100) / 100), s.chain ?? '', we.rirTarget ? (we.rirTarget.min === we.rirTarget.max ? String(we.rirTarget.min) : `${we.rirTarget.min}-${we.rirTarget.max}`) : '', we.substituteFor ? (exMap.get(we.substituteFor)?.name ?? '') : '',
           ])
         })
     download(`liftly-serie-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(esc).join(';')).join('\n'), 'text/csv')

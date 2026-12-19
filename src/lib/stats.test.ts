@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fmtRir, muscleRoles, rirRange, type Exercise, type SetEntry, type Template, type Workout } from './db'
-import { PRESETS, matchExercise, normName, presetExerciseRecord, presetTemplates } from './presets'
+import { PRESETS, applyUpdate, findUpdate, matchExercise, normName, presetExerciseRecord, presetTemplates } from './presets'
+import { moveBetweenTemplates, replaceInTemplate, substituteInWorkout } from './edit'
 import { calendarWeek, effortStats, inPeriod, muscleVolume, planVsDone, routineAdherence, templateBlocks, windowIndex, windows7, workoutBlocks, workoutSummary } from './stats'
 import { addDays, daysBetween } from './util'
 
@@ -295,5 +296,68 @@ describe('target RIR range', () => {
     expect(rirRange(-1, 12)).toEqual({ min: 0, max: 10 })
     expect(fmtRir({ min: 0, max: 2 })).toBe('RIR 0–2')
     expect(fmtRir(undefined)).toBe('') // templates saved before the field existed
+  })
+})
+
+describe('flexible templates', () => {
+  const exMap = mapOf(ex('Panca multipower', ['Petto'], ['Tricipiti']), ex('Spinte manubri', ['Petto'], ['Tricipiti', 'Deltoidi anteriori']), ex('Curl', ['Bicipiti'], [], { baseWeight: 0 }), ex('Hammer', ['Bicipiti'], [], { baseWeight: 2 }))
+  const row = (id: string, exerciseId: string, sets = 3) => ({ id, exerciseId, sets, reps: '6-10', superset: 'A', notes: 'recupero 2-3 min', rir: { min: 1, max: 2 } })
+  const upper: Template = { id: 'U', updatedAt: 0, name: 'Giovedì · Upper', notes: '', routine: 'R', exercises: [row('r1', 'Panca multipower'), row('r2', 'Curl', 2)] }
+  const sat: Template = { id: 'S', updatedAt: 0, name: 'Sabato · Full', notes: '', routine: 'R', exercises: [row('r3', 'Hammer', 2)] }
+
+  it('replacing keeps the prescription and planned volume follows the new exercise groups', () => {
+    const t = replaceInTemplate(upper, 'r1', 'Spinte manubri')
+    expect(t.exercises[0]).toEqual({ ...upper.exercises[0], exerciseId: 'Spinte manubri' })
+    expect(upper.exercises[0].exerciseId).toBe('Panca multipower') // original untouched
+    const da = (ts: Template[]) => byName(muscleVolume(templateBlocks(ts), exMap, false)).get('Deltoidi anteriori')?.equivalent ?? 0
+    expect([da([upper]), da([t])]).toEqual([0, 1.5])
+  })
+
+  it('moving a row to another template of the routine keeps it whole and the routine total unchanged', () => {
+    const { from, to } = moveBetweenTemplates(upper, sat, 'r2')
+    expect(from.exercises.map((e) => e.id)).toEqual(['r1'])
+    expect(to.exercises.map((e) => e.id)).toEqual(['r3', 'r2'])
+    expect(to.exercises[1]).toEqual(upper.exercises[1])
+    const sum = (ts: Template[]) => templateBlocks(ts).reduce((a, b) => a + b.sets, 0)
+    expect(sum([from, to])).toBe(sum([upper, sat]))
+    expect(moveBetweenTemplates(upper, upper, 'r2').from).toBe(upper)
+  })
+
+  it('temporary substitution: prescription kept, kg not transferred, planned exercise remembered', () => {
+    const we = { id: 'w1', exerciseId: 'Curl', superset: '', notes: 'recupero 2 min', target: '8-12', rirTarget: { min: 0, max: 2 }, baseWeight: 0, sets: [set(10, { weight: 14, warmup: true }), set(10, { weight: 14 }), set(null)] }
+    const sub = substituteInWorkout(we, exMap.get('Hammer')!)
+    expect(sub).toMatchObject({ exerciseId: 'Hammer', substituteFor: 'Curl', target: '8-12', rirTarget: { min: 0, max: 2 }, notes: 'recupero 2 min', baseWeight: 2 })
+    expect(sub.sets.map((s) => [s.weight, s.reps, s.warmup])).toEqual([[null, 10, true], [null, 10, false], [null, null, false]])
+    expect(substituteInWorkout(sub, exMap.get('Curl')!).substituteFor).toBeUndefined() // back to the planned one
+  })
+})
+
+describe('routine update: incline dumbbell press on Thursday', () => {
+  const preset = PRESETS[0]
+  const u = preset.updates![0]
+
+  it('the routine definition keeps 57 + 12 sets with the new exercise on Thursday', () => {
+    const ts = presetTemplates(preset, (k) => k)
+    const thu = ts.find((t) => t.name.startsWith('Giovedì'))!
+    expect(thu.exercises[0]).toMatchObject({ exerciseId: 'incline-db', sets: 3, reps: '6-10', rir: { min: 1, max: 2 } })
+    expect(ts.filter((t) => !t.optional).reduce((a, t) => a + t.exercises.reduce((m, e) => m + e.sets, 0), 0)).toBe(57)
+    const pe = preset.exercises.find((e) => e.key === 'incline-db')!
+    expect(muscleRoles(presetExerciseRecord(pe))).toEqual({ primary: ['Petto'], secondary: ['Tricipiti', 'Deltoidi anteriori'] })
+  })
+
+  it('applies to an existing copy once, in place, without load, then is no longer offered', () => {
+    const mine = [ex('Panca inclinata multipower', ['Petto']), ex('Lat machine convergente', ['Dorso'])]
+    const thu: Template = { id: 'T', updatedAt: 0, name: 'Giovedì · Upper body', notes: '', routine: preset.routine, exercises: [
+      { id: 'a', exerciseId: 'Panca inclinata multipower', sets: 3, reps: '6-10', superset: '', notes: 'RIR 1–3 · recupero 2–4 min' },
+      { id: 'b', exerciseId: 'Lat machine convergente', sets: 3, reps: '8-10', superset: '', notes: '' },
+    ] }
+    const at = findUpdate(preset, u, [thu], mine)!
+    expect(at.rowId).toBe('a')
+    const db = ex('Spinte manubri panca inclinata', ['Petto'], ['Tricipiti', 'Deltoidi anteriori'])
+    const done = applyUpdate(thu, 'a', u, db.id)
+    expect(done.exercises.map((e) => e.id)).toEqual(['a', 'b'])
+    expect(done.exercises[0]).toEqual({ id: 'a', exerciseId: db.id, sets: 3, reps: '6-10', superset: '', notes: 'RIR 1–2 · recupero 2–3 min', rir: { min: 1, max: 2 } })
+    expect(findUpdate(preset, u, [done], [...mine, db])).toBeNull()
+    expect(matchExercise(preset.exercises.find((e) => e.key === 'incline-db')!, [ex('Spinte con manubri su panca inclinata', ['Petto'])])).not.toBeNull()
   })
 })

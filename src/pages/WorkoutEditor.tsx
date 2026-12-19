@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { substituteInWorkout } from '../lib/edit'
 import { ExercisePicker } from '../components/ExercisePicker'
 import { IconDown, IconMore, IconNote, IconPlus, IconTrash, IconUp } from '../components/Icons'
 import { NumInput } from '../components/NumInput'
@@ -34,6 +35,8 @@ function Editor({ initial }: { initial: Workout }) {
   const bw = useBodyWeights() ?? []
   const [w, setW] = useState<Workout>(initial)
   const [picker, setPicker] = useState(false)
+  // entry whose exercise is being substituted for this workout only
+  const [substituting, setSubstituting] = useState<string | null>(null)
   const [menu, setMenu] = useState(false)
   const [showNotes, setShowNotes] = useState(!!initial.notes)
 
@@ -98,6 +101,8 @@ function Editor({ initial }: { initial: Workout }) {
             effort={profile.effortScale}
             prev={previous.get(we.exerciseId)}
             onChange={(fn) => updateEx(we.id, fn)}
+            plannedName={we.substituteFor ? (exMap.get(we.substituteFor)?.name ?? 'esercizio eliminato') : undefined}
+            onSubstitute={() => setSubstituting(we.id)}
             onMove={(dir) =>
               update((w) => {
                 const arr = [...w.exercises]
@@ -118,6 +123,16 @@ function Editor({ initial }: { initial: Workout }) {
         </button>
       </div>
 
+      {substituting && (
+        <ExercisePicker
+          title="Sostituisci solo oggi con"
+          onClose={() => setSubstituting(null)}
+          onPick={(ex) => {
+            updateEx(substituting, (e) => substituteInWorkout(e, ex))
+            setSubstituting(null)
+          }}
+        />
+      )}
       {picker && (
         <ExercisePicker
           onClose={() => setPicker(false)}
@@ -216,6 +231,8 @@ function ExerciseBlock({
   onChange,
   onMove,
   onRemove,
+  onSubstitute,
+  plannedName,
 }: {
   we: WorkoutExercise
   ex: Exercise | undefined
@@ -226,6 +243,9 @@ function ExerciseBlock({
   onChange: (fn: (e: WorkoutExercise) => WorkoutExercise) => void
   onMove: (dir: -1 | 1) => void
   onRemove: () => void
+  onSubstitute: () => void
+  /** Name of the planned exercise when this one substitutes it. */
+  plannedName?: string
 }) {
   const [opts, setOpts] = useState(false)
   const [openNote, setOpenNote] = useState<string | null>(null)
@@ -281,6 +301,7 @@ function ExerciseBlock({
             <Link to={`/esercizi/${we.exerciseId}`} className="list-title" style={{ color: 'inherit', display: 'block' }}>
               {ex?.name ?? 'Esercizio eliminato'}
             </Link>
+            {plannedName && <div className="small muted">Al posto di {plannedName} (solo in questo allenamento)</div>}
             {!!we.baseWeight && (
               <div className="small muted">
                 Peso a vuoto {fmtNum(we.baseWeight)} kg: inserisci solo i dischi
@@ -335,6 +356,10 @@ function ExerciseBlock({
               </div>
             </div>
             <textarea className="input" placeholder="Note sull'esercizio" value={we.notes} onChange={(e) => onChange((x) => ({ ...x, notes: e.target.value }))} />
+            <button className="btn sm" onClick={onSubstitute}>
+              Sostituisci esercizio (solo in questo allenamento)
+            </button>
+            <div className="small muted">Serie, ripetizioni obiettivo, RIR e note restano; i kg vanno reinseriti. La scheda non cambia.</div>
             {prev && (
               <button className="btn sm" onClick={fillFromPrev}>
                 Compila i campi vuoti con l'ultima volta

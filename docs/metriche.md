@@ -142,7 +142,7 @@ Nell'app la tabella si vede da Schede → «Volume pianificato» e usa gli eserc
   - `src/components/Routines.tsx`: volume pianificato e finestra della routine;
   - `src/components/ExerciseForm.tsx`: altri gruppi principali;
   - `src/pages/Dashboard.tsx`, `Workouts.tsx`, `TemplateEditor.tsx`, `Settings.tsx` (CSV), `Exercises.tsx`, `ExerciseDetail.tsx`, `ExercisePicker.tsx`.
-- **Test** (`npm test`, eseguiti anche prima di ogni pubblicazione): `src/lib/stats.test.ts`, 32 test dopo la v2 (vedi §8). Coprono:
+- **Test** (`npm test`, eseguiti anche prima di ogni pubblicazione): `src/lib/stats.test.ts`, 37 test (vedi §8 e §9). Coprono:
   - 3 principali + 4 secondarie = 5 equivalenti con 4 indirette grezze;
   - RDL = 3 serie fisiche;
   - riscaldamento escluso; nessun doppio conteggio; esercizio senza gruppo; periodo vuoto;
@@ -194,3 +194,22 @@ Nell'app la tabella si vede da Schede → «Volume pianificato» e usa gli eserc
 ### Test aggiunti
 
 Drop set (esempio 80/60/40, sequenze distinte, storico senza collegamento, cedimento contato una volta); pianificato vs svolto (stessa attribuzione, domenica fuori dal target ma dentro lo svolto, seduta spostata, settimana incompleta, volume extra non limitato, target zero); settimane lunedì–domenica anche al cambio dell'ora; intervalli RIR; aderenza aggiornata alle settimane di calendario.
+
+## 9. Schede flessibili
+
+- **Già presente:** il riordino degli esercizi con le frecce su/giù, sia nella scheda sia nell'allenamento. Già da prima, schede e allenamenti sono copie indipendenti: modificare una scheda non tocca gli allenamenti registrati.
+- **Sostituisci (nella scheda).** Cambia l'esercizio di una riga e mantiene serie, ripetizioni obiettivo, RIR, superserie e note (dove si trova il recupero). Funzione: `replaceInTemplate`.
+- **Sposta in un'altra scheda.** Dal menu della riga si sceglie la scheda di destinazione, anche della stessa routine; la riga finisce in fondo con la prescrizione invariata. Il totale della routine non cambia. Funzione: `moveBetweenTemplates`.
+- **Sostituzione temporanea (nell'allenamento).** Dalle opzioni dell'esercizio, «Sostituisci esercizio (solo in questo allenamento)». Funzione: `substituteInWorkout`.
+  - Restano numero di serie, ripetizioni e RIR obiettivo, note, flag e ripetizioni già scritte.
+  - I kg vengono svuotati: il carico non passa da un esercizio all'altro. Il peso a vuoto diventa quello del nuovo esercizio.
+  - Nel nuovo campo facoltativo `WorkoutExercise.substituteFor` resta l'esercizio pianificato, mostrato come «Al posto di …»; tornando all'esercizio originale il campo si cancella. La scheda non cambia.
+- **Volume.** Il pianificato usa sempre le classificazioni degli esercizi presenti oggi nella scheda; lo svolto usa l'esercizio effettivamente fatto.
+- **CSV.** In fondo c'è la nuova colonna `sostituisce`, con il nome dell'esercizio pianificato quando c'è stata una sostituzione temporanea.
+- **Aggiornamento della routine (Giovedì).** Nella definizione della routine, la panca inclinata al multipower è sostituita da «Spinte manubri panca inclinata»:
+  - 3 serie × 6-10, RIR 1–2, recupero 2–3 min;
+  - Petto; secondari Tricipiti e Deltoidi anteriori;
+  - nessun carico impostato.
+- **Per chi ha già la routine.** Le schede non vengono riscritte in automatico. In Schede compare «Aggiornamento disponibile»: con una conferma, la riga della panca multipower nella scheda del giovedì diventa il nuovo esercizio (stessa posizione). L'esercizio viene riusato dal catalogo se ha lo stesso nome o un sinonimo (es. «Spinte con manubri su panca inclinata»), altrimenti viene creato. Funzioni: `findUpdate`, `applyUpdate`.
+  - L'aggiornamento non viene più proposto se è già stato applicato o se quella riga è stata cambiata a mano.
+  - Le serie restano 57 obbligatorie e 69 con la domenica; il volume pianificato per muscolo è invariato, perché i gruppi sono gli stessi della panca multipower proposta.

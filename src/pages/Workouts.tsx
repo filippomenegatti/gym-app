@@ -1,11 +1,12 @@
 import { memo, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { IconChevron, IconPlus } from '../components/Icons'
-import { PlannedVolume, PresetModal } from '../components/Routines'
+import { pendingUpdates, PlannedVolume, PresetModal } from '../components/Routines'
+import { PRESETS } from '../lib/presets'
 import { Empty, Modal, MoreButton, Segmented, TopBar, useChunked } from '../components/ui'
 import type { BodyWeight, Exercise, Template, Workout } from '../lib/db'
 import { workoutSummary } from '../lib/stats'
-import { save, useBodyWeights, useExerciseMap, useTemplates, useWorkouts } from '../lib/store'
+import { save, useBodyWeights, useExerciseMap, useExercises, useTemplates, useWorkouts } from '../lib/store'
 import { createEmptyWorkout, createFromTemplate, repeatWorkout } from '../lib/workouts'
 import { fmtDate, todayISO, uid } from '../lib/util'
 
@@ -119,6 +120,7 @@ const byWeekday = (a: Template, b: Template) => Number(!!a.optional) - Number(!!
 function Templates() {
   const templates = useTemplates()
   const exMap = useExerciseMap()
+  const exercises = useExercises()
   const [preset, setPreset] = useState(false)
   const [planned, setPlanned] = useState<string | null>(null)
   const groups = useMemo(() => {
@@ -146,9 +148,16 @@ function Templates() {
             <div className="group-label row" style={{ justifyContent: 'space-between' }}>
               <span>{routine || 'Altre schede'}</span>
               {routine && (
-                <button className="btn ghost small" onClick={() => setPlanned(routine)}>
-                  Volume pianificato
-                </button>
+                <span className="row" style={{ gap: 4 }}>
+                  {PRESETS.some((p) => p.routine === routine && pendingUpdates(p, templates, exercises ?? []).length > 0) && (
+                    <button className="btn ghost small" onClick={() => setPreset(true)}>
+                      Aggiornamento disponibile
+                    </button>
+                  )}
+                  <button className="btn ghost small" onClick={() => setPlanned(routine)}>
+                    Volume pianificato
+                  </button>
+                </span>
               )}
             </div>
           )}

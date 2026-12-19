@@ -5,7 +5,7 @@ import { ExerciseForm } from './ExerciseForm'
 import { IconPlus } from './Icons'
 import { Modal } from './ui'
 
-export function ExercisePicker({ onPick, onClose }: { onPick: (ex: Exercise) => void; onClose: () => void }) {
+export function ExercisePicker({ onPick, onClose, title = 'Aggiungi esercizio' }: { onPick: (ex: Exercise) => void; onClose: () => void; title?: string }) {
   const all = useExercises()
   const [q, setQ] = useState('')
   const [creating, setCreating] = useState(false)
@@ -27,7 +27,7 @@ export function ExercisePicker({ onPick, onClose }: { onPick: (ex: Exercise) => 
     )
 
   return (
-    <Modal title="Aggiungi esercizio" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       <div className="stack">
         <input className="input" placeholder="Cerca…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         <button className="btn primary block" onClick={() => setCreating(true)}>

@@ -1,4 +1,4 @@
-import type { Exercise, Template } from './db'
+import type { Exercise, RirRange, Template } from './db'
 import { muscleRoles } from './db'
 import { uid } from './util'
 
@@ -23,7 +23,7 @@ export interface PresetSession {
   name: string
   optional?: boolean
   notes: string
-  items: { key: string; sets: number; reps: string }[]
+  items: { key: string; sets: number; reps: string; rir?: RirRange; notes?: string }[]
 }
 
 export interface Preset {
@@ -33,6 +33,22 @@ export interface Preset {
   description: string
   exercises: PresetExercise[]
   sessions: PresetSession[]
+  /** Changes to apply, on request, to a routine added before them (the routine is never rewritten silently). */
+  updates?: RoutineUpdate[]
+}
+
+export interface RoutineUpdate {
+  id: string
+  title: string
+  /** Session whose name starts with this (accents/case ignored), e.g. "Giovedì". */
+  session: string
+  /** Preset exercise key to replace (matched on the user's exercise name/synonyms) and the new one. */
+  replace: string
+  with: string
+  sets: number
+  reps: string
+  rir: RirRange
+  notes: string
 }
 
 const GUIDE: Record<PresetExercise['kind'], string> = {
@@ -61,6 +77,15 @@ export const PRESETS: Preset[] = [
       { key: 'hip-thrust', name: 'Hip thrust', primary: ['Glutei'], secondary: [], equipment: '', kind: 'multi', synonyms: ['hip thrust bilanciere', 'hip thrust macchina'] },
       { key: 'calf', name: 'Calf raise disteso', primary: ['Polpacci'], secondary: [], equipment: 'Macchina', kind: 'iso', synonyms: ['calf raise', 'calf alla pressa', 'calf leg press', 'polpacci'] },
       { key: 'incline-smith', name: 'Panca inclinata multipower', primary: ['Petto'], secondary: ['Tricipiti', 'Deltoidi anteriori'], equipment: 'Multipower', kind: 'multi', synonyms: ['panca inclinata', 'panca inclinata smith', 'incline press'] },
+      {
+        key: 'incline-db',
+        name: 'Spinte manubri panca inclinata',
+        primary: ['Petto'],
+        secondary: ['Tricipiti', 'Deltoidi anteriori'],
+        equipment: 'Manubri',
+        kind: 'multi',
+        synonyms: ['spinte con manubri su panca inclinata', 'spinte manubri inclinata', 'panca inclinata manubri', 'distensioni manubri panca inclinata', 'incline dumbbell press'],
+      },
       { key: 'lat-conv', name: 'Lat machine convergente', primary: ['Dorso'], secondary: ['Bicipiti'], equipment: 'Macchina', kind: 'multi', synonyms: ['convergent lat machine', 'lat machine', 'lat pulldown'] },
       { key: 'pulley', name: 'Pulley stretto', primary: ['Dorso'], secondary: ['Bicipiti'], equipment: 'Cavi', kind: 'multi', synonyms: ['pulley', 'pulley basso', 'seated row'] },
       { key: 'chest-press', name: 'Chest press', primary: ['Petto'], secondary: ['Tricipiti', 'Deltoidi anteriori'], equipment: 'Macchina', kind: 'multi', synonyms: ['panatta chest press', 'chest press panatta'] },
@@ -73,6 +98,19 @@ export const PRESETS: Preset[] = [
       { key: 'reverse-fly', name: 'Reverse fly', primary: ['Deltoidi posteriori'], secondary: [], equipment: 'Macchina', kind: 'iso', synonyms: ['reverse pec deck', 'croci inverse', 'alzate posteriori'] },
       { key: 'curl', name: 'Curl bicipiti', primary: ['Bicipiti'], secondary: [], equipment: '', kind: 'iso', synonyms: ['curl', 'curl manubri', 'curl bilanciere'] },
       { key: 'tibialis', name: 'Tibiale anteriore', primary: ['Tibiali'], secondary: [], equipment: '', kind: 'iso', synonyms: ['tibialis raise', 'tibiali'] },
+    ],
+    updates: [
+      {
+        id: 'incline-db-2026-12',
+        title: 'Giovedì: spinte con manubri su panca inclinata al posto della panca inclinata al multipower',
+        session: 'Giovedì',
+        replace: 'incline-smith',
+        with: 'incline-db',
+        sets: 3,
+        reps: '6-10',
+        rir: { min: 1, max: 2 },
+        notes: 'RIR 1–2 · recupero 2–3 min',
+      },
     ],
     sessions: [
       {
@@ -91,7 +129,7 @@ export const PRESETS: Preset[] = [
         name: 'Giovedì · Upper body',
         notes: PROGRESSION,
         items: [
-          { key: 'incline-smith', sets: 3, reps: '6-10' },
+          { key: 'incline-db', sets: 3, reps: '6-10', rir: { min: 1, max: 2 }, notes: 'RIR 1–2 · recupero 2–3 min' },
           { key: 'lat-conv', sets: 3, reps: '8-10' },
           { key: 'pulley', sets: 3, reps: '8-12' },
           { key: 'chest-press', sets: 3, reps: '8-12' },
@@ -193,6 +231,31 @@ export function presetTemplates(preset: Preset, idOf: (key: string) => string): 
     notes: s.notes,
     routine: preset.routine,
     optional: !!s.optional,
-    exercises: s.items.map((it) => ({ id: uid(), exerciseId: idOf(it.key), sets: it.sets, reps: it.reps, superset: '', notes: GUIDE[kind.get(it.key)!], rir: kind.get(it.key) === 'multi' ? { min: 1, max: 3 } : { min: 0, max: 2 } })),
+    exercises: s.items.map((it) => ({ id: uid(), exerciseId: idOf(it.key), sets: it.sets, reps: it.reps, superset: '', notes: it.notes ?? GUIDE[kind.get(it.key)!], rir: it.rir ?? (kind.get(it.key) === 'multi' ? { min: 1, max: 3 } : { min: 0, max: 2 }) })),
   }))
+}
+
+/**
+ * Where a routine update applies: the routine's session template and its row with the exercise
+ * to replace (recognized by name or synonym). Null when there's nothing to do (already applied,
+ * routine missing, or the user changed that exercise themselves).
+ */
+export function findUpdate(preset: Preset, u: RoutineUpdate, templates: Template[], exercises: Exercise[]): { template: Template; rowId: string } | null {
+  const pe = preset.exercises.find((e) => e.key === u.replace)
+  if (!pe) return null
+  const byId = new Map(exercises.map((e) => [e.id, e]))
+  for (const t of templates) {
+    if (t.deleted || t.routine?.trim() !== preset.routine || !normName(t.name).startsWith(normName(u.session))) continue
+    const row = t.exercises.find((r) => {
+      const ex = byId.get(r.exerciseId)
+      return ex && matchExercise(pe, [ex])
+    })
+    if (row) return { template: t, rowId: row.id }
+  }
+  return null
+}
+
+/** The template with the update applied: same row position and superset, new exercise and prescription. */
+export function applyUpdate(t: Template, rowId: string, u: RoutineUpdate, exerciseId: string): Template {
+  return { ...t, exercises: t.exercises.map((r) => (r.id === rowId ? { ...r, exerciseId, sets: u.sets, reps: u.reps, rir: u.rir, notes: u.notes } : r)) }
 }

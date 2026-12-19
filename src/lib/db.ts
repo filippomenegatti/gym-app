@@ -82,6 +82,8 @@ export interface WorkoutExercise {
   notes: string
   /** Target copied from the template, e.g. "8-10". */
   target?: string
+  /** Planned exercise this one replaced for this workout only (temporary substitution). */
+  substituteFor?: string
   /** Target RIR copied from the template; it never fills in the actual RIR of a set. */
   rirTarget?: RirRange | null
   /**
