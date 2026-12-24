@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { db, TABLES, type Base, type TableName } from './db'
+import { db, LEGACY_USER, TABLES, type Base, type TableName } from './db'
 import { diag } from './diag'
-import { cachedRows, onLocalChange } from './store'
+import { planRestore, type RestorePlan, type Tables } from './backup'
+import { cachedRows, defaultProfile, onLocalChange } from './store'
 
 /**
  * Sync through a private GitHub Gist: the whole dataset is one JSON file.
@@ -46,9 +47,12 @@ export function useSyncState(): SyncState {
   )
 }
 
+/** Reads all tables in one transaction, so a sync writing meanwhile can't leave the copy half updated. */
 export async function exportDump(): Promise<Dump> {
   const data = {} as Record<TableName, Base[]>
-  for (const t of TABLES) data[t] = await db.table(t).toArray()
+  await db.transaction('r', TABLES.map((t) => db.table(t)), async () => {
+    for (const t of TABLES) data[t] = await db.table(t).toArray()
+  })
   return { version: 1, exportedAt: Date.now(), data }
 }
 
@@ -83,6 +87,21 @@ export async function mergeDump(incoming: Dump): Promise<boolean> {
       }
     })
   return localHasMore
+}
+
+/**
+ * Replaces the local data with a backup (see planRestore). All or nothing: on error nothing changes.
+ * The new timestamps make the restored version win on the other synced devices too, as long as their
+ * changes are already here: call syncFresh first.
+ */
+export async function restoreDump(backup: Tables): Promise<Pick<RestorePlan, 'restored' | 'removed'>> {
+  return db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
+    const local = {} as Tables
+    for (const t of TABLES) local[t] = await db.table(t).toArray()
+    const { put, restored, removed } = planRestore(local, backup, Date.now(), defaultProfile(LEGACY_USER))
+    for (const t of TABLES) if (put[t].length) await db.table(t).bulkPut(put[t])
+    return { restored, removed }
+  })
 }
 
 async function ghFetch(path: string, token: string, init: RequestInit = {}, etag?: string): Promise<Response> {
@@ -209,6 +228,20 @@ export function syncNow(): Promise<void> {
     }
   })
   return running
+}
+
+/**
+ * Runs a sync that starts now (one already running may have read the gist too early).
+ * False if it didn't complete: offline, GitHub error or too slow.
+ */
+export async function syncFresh(timeout = 15000): Promise<boolean> {
+  const done = (async () => {
+    await syncIdle()
+    await syncNow()
+    await syncIdle()
+    return state.status === 'ok' && !!localStorage.getItem(LS_TOKEN)
+  })()
+  return Promise.race([done, new Promise<boolean>((r) => setTimeout(r, timeout, false))])
 }
 
 async function doSync() {

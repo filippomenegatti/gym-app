@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Segmented, TopBar } from '../components/ui'
 import { db, LEGACY_USER, muscleRoles, secondaryGroups, TABLES, type EffortScale, type Profile } from '../lib/db'
 import { bodyWeightAt, effectiveLoad, isWorking } from '../lib/stats'
-import { notify, save, useProfile, USER_COLORS } from '../lib/store'
+import { flushAll, notify, save, useProfile, USER_COLORS } from '../lib/store'
 import { Avatar, UsersSection, userLabel } from '../components/Users'
-import { connect, disconnect, exportDump, mergeDump, syncNow, useSyncState, type Dump } from '../lib/sync'
+import { isCompleteBackup } from '../lib/backup'
+import { connect, disconnect, exportDump, mergeDump, restoreDump, syncFresh, syncNow, useSyncState, type Dump } from '../lib/sync'
 import { APP_VERSION, BUILD_TIME, clearDiag, diagReport, useFreezes } from '../lib/diag'
 import { todayISO } from '../lib/util'
 
@@ -166,9 +167,21 @@ function SyncSection() {
   )
 }
 
+const countLive = (d: Dump, t: keyof Dump['data']) => d.data[t].filter((r) => !r.deleted).length
+
 function BackupSection() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
+  const [pending, setPending] = useState<Dump | null>(null)
+  const [busy, setBusy] = useState(false)
+  const synced = useSyncState().configured
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   async function exportJSON() {
     download(`liftly-backup-${todayISO()}.json`, JSON.stringify(await exportDump(), null, 1), 'application/json')
@@ -206,16 +219,56 @@ function BackupSection() {
     download(`liftly-peso-${todayISO()}.csv`, '﻿' + bwRows.map((r) => r.join(';')).join('\n'), 'text/csv')
   }
 
-  async function importJSON(file: File) {
+  /** Reads the file only: what to do with it is chosen after seeing what it holds. */
+  async function readBackup(file: File) {
+    setMsg('')
+    setPending(null)
     try {
       const dump = JSON.parse(await file.text()) as Dump
-      if (dump.version !== 1 || !dump.data) throw new Error()
-      await mergeDump(dump)
-      notify()
-      setMsg('Backup importato e unito ai dati esistenti.')
+      if (dump.version !== 1 || !isCompleteBackup(dump.data)) throw new Error()
+      setPending(dump)
     } catch {
       setMsg('File non valido.')
     }
+  }
+
+  /** `action` returns the message to show, or null if the user changed their mind. */
+  async function applyBackup(action: (dump: Dump) => Promise<string | null>) {
+    if (!pending || busy) return
+    setBusy(true)
+    try {
+      await flushAll()
+      const done = await action(pending)
+      setMsg(done ?? '')
+      if (done === null) return
+      notify()
+      setPending(null)
+    } catch (e) {
+      setMsg(`Importazione non riuscita, i dati non sono cambiati: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function restoreBackup() {
+    void applyBackup(async (dump) => {
+      // Changes made elsewhere must be here first: those the restore doesn't know about would win at the next sync.
+      if (synced) setMsg('Scarico le ultime modifiche…')
+      const fresh = !synced || (await syncFresh())
+      if (!mounted.current) return null
+      const where = synced && fresh ? ', anche dagli altri dispositivi sincronizzati' : ''
+      const stale = fresh ? '' : ' Non riesco a scaricare le ultime modifiche dal Gist: quelle fatte su altri dispositivi potrebbero prevalere sul backup.'
+      if (!confirm(`Riportare i dati di tutti gli utenti a com'erano nel backup? Ciò che è stato aggiunto o modificato dopo verrà eliminato${where}.${stale}`)) return null
+      const r = await restoreDump(dump.data)
+      return (r.restored || r.removed ? `Backup ripristinato: ${r.restored} voci ripristinate, ${r.removed} eliminate.` : 'I dati sono già uguali al backup.') + stale
+    })
+  }
+
+  function mergeBackup() {
+    void applyBackup(async (dump) => {
+      await mergeDump(dump)
+      return 'Backup unito ai dati esistenti.'
+    })
   }
 
   async function wipe() {
@@ -236,7 +289,7 @@ function BackupSection() {
         <button className="btn" onClick={exportJSON}>
           Esporta backup (JSON)
         </button>
-        <button className="btn" onClick={() => fileRef.current?.click()}>
+        <button className="btn" onClick={() => fileRef.current?.click()} disabled={busy}>
           Importa backup
         </button>
         <button className="btn" onClick={exportCSV}>
@@ -250,10 +303,32 @@ function BackupSection() {
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0]
-          if (f) void importJSON(f)
+          if (f && !busy) void readBackup(f)
           e.target.value = ''
         }}
       />
+      {pending && (
+        <div className="stack">
+          <div>
+            Backup del {new Date(pending.exportedAt).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' })}: {countLive(pending, 'workouts')} allenamenti, {countLive(pending, 'exercises')} esercizi,{' '}
+            {countLive(pending, 'bodyWeights')} pesate, {countLive(pending, 'templates')} schede.
+          </div>
+          <div className="small muted">
+            <b>Ripristina</b> riporta tutto com'era nel backup. <b>Unisci</b> tiene la versione più recente di ogni voce: quello che hai modificato o eliminato dopo il backup resta com'è ora.
+          </div>
+          <div className="row wrap">
+            <button className="btn primary" onClick={restoreBackup} disabled={busy}>
+              Ripristina
+            </button>
+            <button className="btn" onClick={mergeBackup} disabled={busy}>
+              Unisci
+            </button>
+            <button className="btn" onClick={() => setPending(null)} disabled={busy}>
+              Annulla
+            </button>
+          </div>
+        </div>
+      )}
       {msg && <div className="small muted">{msg}</div>}
       <button className="btn danger" onClick={wipe}>
         Elimina tutti i dati (di tutti gli utenti)
