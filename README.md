@@ -17,7 +17,8 @@ Più utenti sullo stesso dispositivo, ognuno con i propri dati.
   Filtri per periodo (4 settimane, 3/6 mesi, 1 anno, tutto, date personalizzate).
 - **Sincronizzazione** telefono ↔ PC tramite un Gist privato GitHub (Impostazioni → incolla un token
   fine-grained con il solo permesso *Gists: Read and write*). Merge record per record: vince la modifica più recente.
-- **Backup**: esportazione/importazione JSON, esportazione CSV per Excel.
+- **Backup**: esportazione JSON e CSV per Excel. Un backup JSON si può *ripristinare* (tutto torna com'era) o
+  *unire* ai dati attuali (vince la modifica più recente, cancellazioni comprese).
 
 I dati stanno nel browser (IndexedDB) e, se attivi la sincronizzazione, nel tuo Gist privato.
 
