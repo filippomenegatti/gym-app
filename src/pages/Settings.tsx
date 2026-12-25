@@ -82,7 +82,7 @@ export function SettingsPage() {
         <DiagnosticsSection />
 
         <div className="small muted center">
-          Liftly {APP_VERSION} · i dati restano sul tuo dispositivo{useSyncState().configured ? ' e nel tuo Gist privato' : ''}
+          Liftly {APP_VERSION} · i dati restano sul tuo dispositivo{useSyncState().configured ? ' e nel tuo Gist segreto' : ''}
         </div>
       </div>
     </>
@@ -131,7 +131,7 @@ function SyncSection() {
       ) : (
         <>
           <div className="small">
-            I dati vengono salvati in un <b>Gist privato</b> del tuo account GitHub. Serve un token, da creare una volta e incollare su ogni dispositivo:
+            I dati vengono salvati in un <b>Gist segreto</b> del tuo account GitHub: non compare negli elenchi, ma chi ne ha l'indirizzo può leggerlo. Serve un token, da creare una volta e incollare su ogni dispositivo:
           </div>
           <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.6 }}>
             <li>

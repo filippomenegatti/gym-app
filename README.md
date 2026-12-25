@@ -15,12 +15,12 @@ Più utenti sullo stesso dispositivo, ognuno con i propri dati.
 - **Dashboard**: allenamenti e frequenza, volume settimanale, serie per gruppo muscolare, calendario,
   progressi per esercizio (1RM stimato, carico max, volume, medie), record personali, forza relativa.
   Filtri per periodo (4 settimane, 3/6 mesi, 1 anno, tutto, date personalizzate).
-- **Sincronizzazione** telefono ↔ PC tramite un Gist privato GitHub (Impostazioni → incolla un token
+- **Sincronizzazione** telefono ↔ PC tramite un Gist segreto di GitHub (Impostazioni → incolla un token
   fine-grained con il solo permesso *Gists: Read and write*). Merge record per record: vince la modifica più recente.
 - **Backup**: esportazione JSON e CSV per Excel. Un backup JSON si può *ripristinare* (tutto torna com'era) o
   *unire* ai dati attuali (vince la modifica più recente, cancellazioni comprese).
 
-I dati stanno nel browser (IndexedDB) e, se attivi la sincronizzazione, nel tuo Gist privato.
+I dati stanno nel browser (IndexedDB) e, se attivi la sincronizzazione, nel tuo Gist segreto: non compare negli elenchi, ma chi ne ha l'indirizzo può leggerlo.
 
 ## Sviluppo
 
