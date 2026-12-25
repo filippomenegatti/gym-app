@@ -5,6 +5,11 @@ import { moveBetweenTemplates, replaceInTemplate, substituteInWorkout } from './
 import { calendarWeek, effortStats, inPeriod, muscleVolume, planVsDone, routineAdherence, templateBlocks, windowIndex, windows7, workoutBlocks, workoutSummary } from './stats'
 import { addDays, daysBetween } from './util'
 
+it('tests run in the Italian time zone, on every system', () => {
+  expect(new Date(2026, 6, 1).getTimezoneOffset()).toBe(-120)
+  expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe(-60)
+})
+
 let n = 0
 const id = () => `id${++n}`
 
