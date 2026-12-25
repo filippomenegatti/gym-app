@@ -39,3 +39,6 @@ Stack: React + TypeScript + Vite, Dexie (IndexedDB), grafici SVG scritti a mano,
 
 Il workflow `.github/workflows/deploy.yml` pubblica su GitHub Pages a ogni push su `main`
 (Settings → Pages → Source: *GitHub Actions*). L'app sarà su `https://<utente>.github.io/gym-app/`.
+
+## Licenza
+[MIT](LICENSE)
