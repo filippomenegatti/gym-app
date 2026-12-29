@@ -11,6 +11,9 @@ function commit(): string {
   }
 }
 
+// Dates in the tests are Italian. Set here and not in the npm script, where `TZ=…` does not work on Windows.
+if (process.env.VITEST) process.env.TZ = 'Europe/Rome'
+
 // Served from https://<user>.github.io/gym-app/ in production.
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/gym-app/' : '/',
