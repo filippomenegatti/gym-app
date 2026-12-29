@@ -371,69 +371,6 @@ export function templateBlocks(templates: Template[]): SetBlock[] {
   return templates.flatMap((t) => t.exercises.filter((e) => e.sets > 0).map((e) => ({ date: t.id, exerciseId: e.exerciseId, sets: e.sets })))
 }
 
-export interface RoutineAdherence {
-  routine: string
-  mandatory: Template[]
-  optional: Template[]
-  /** First day a workout of the routine was logged. */
-  start: string
-  /** Complete Monday–Sunday weeks from the start, ending inside the period, oldest first. */
-  blocks: { from: string; to: string; done: number; extra: number; doneSets: number }[]
-  /** Week in progress (it ends after the period's last day), counted so far. */
-  partial: { from: string; to: string; done: number; extra: number; doneSets: number } | null
-  plannedSets: number
-}
-
-/** Workouts with at least one working set: an empty workout isn't a session. */
-function hasWork(w: Workout): boolean {
-  return w.exercises.some((e) => e.sets.some(isWorking))
-}
-
-/**
- * Adherence per routine over calendar weeks (Monday–Sunday, local time), from the week of the
- * routine's first logged session. The week containing the period's last day, if not over, is partial.
- * A block is complete when each mandatory template was done at least once (on any day: moving
- * a session doesn't matter); optional sessions are counted as extras, never as missing.
- */
-export function routineAdherence(templates: Template[], workouts: Workout[], p: Period): RoutineAdherence[] {
-  const byRoutine = new Map<string, Template[]>()
-  for (const t of templates) {
-    const r = t.routine?.trim()
-    if (!r || t.deleted) continue
-    byRoutine.set(r, [...(byRoutine.get(r) ?? []), t])
-  }
-  const out: RoutineAdherence[] = []
-  for (const [routine, ts] of byRoutine) {
-    const mandatory = ts.filter((t) => !t.optional)
-    const optional = ts.filter((t) => t.optional)
-    const ids = new Set(ts.map((t) => t.id))
-    const mine = workouts.filter((w) => w.templateId && ids.has(w.templateId) && hasWork(w) && w.date <= p.to)
-    if (!mine.length) continue
-    const start = mine.reduce((a, w) => (w.date < a ? w.date : a), mine[0].date)
-    const isMandatory = (w: Workout) => mandatory.some((t) => t.id === w.templateId)
-    const count = (a: string, b: string) => {
-      const inB = mine.filter((w) => w.date >= a && w.date <= b)
-      const req = inB.filter(isMandatory)
-      return {
-        done: new Set(req.map((w) => w.templateId)).size,
-        extra: inB.length - req.length,
-        doneSets: workoutBlocks(req).reduce((m, x) => m + x.sets, 0),
-      }
-    }
-    const blocks: RoutineAdherence['blocks'] = []
-    let partial: RoutineAdherence['partial'] = null
-    for (let f = weekStart(start); f <= p.to; f = addDays(f, 7)) {
-      const to = addDays(f, 6)
-      if (to < p.from) continue
-      if (to <= p.to) blocks.push({ from: f, to, ...count(f, to) })
-      else partial = { from: f, to, ...count(f, p.to) }
-    }
-    const plannedSets = mandatory.reduce((a, t) => a + t.exercises.reduce((m, e) => m + e.sets, 0), 0)
-    out.push({ routine, mandatory, optional, start, blocks, partial, plannedSets })
-  }
-  return out.sort((a, b) => a.routine.localeCompare(b.routine, 'it'))
-}
-
 export interface PlanVsDone {
   name: string
   /** Equivalent sets done (all working sets of the week, any template or none). */

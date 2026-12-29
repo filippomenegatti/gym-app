@@ -81,7 +81,7 @@ function Editor({ initial }: { initial: Template }) {
                 <option key={r} value={r} />
               ))}
             </datalist>
-            <small className="muted">Le schede con la stessa routine formano la settimana: la dashboard mostra quante sedute fai rispetto a quelle previste.</small>
+            <small className="muted">Le schede con la stessa routine formano la settimana: la dashboard confronta le serie svolte con quelle pianificate per ogni gruppo muscolare.</small>
           </label>
           {!!t.routine?.trim() && (
             <label className="check">
@@ -89,7 +89,7 @@ function Editor({ initial }: { initial: Template }) {
               <span>
                 Seduta facoltativa
                 <br />
-                <small className="muted">Conta come extra: se la salti non risulta mancata.</small>
+                <small className="muted">Esclusa dalle serie pianificate della settimana, a meno che scegli «Con facoltative».</small>
               </span>
             </label>
           )}

@@ -16,7 +16,6 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
 | Percentuale di cedimento + copertura | **nuovo** | `stats.ts` `effortStats`; riquadro «Serie a cedimento» | serie segnate C ÷ serie allenanti; a parte, % di serie con RIR/RPE inserito |
 | Frequenza per muscolo | **nuovo** | `muscleVolume` (`directDays`, `indirectOnlyDays`) | giorni distinti con stimolo diretto; a parte, i giorni con solo stimolo indiretto |
 | Tempo dall'ultimo stimolo | **nuovo** (P1, banale) | dettaglio del gruppo | giorni dall'ultima serie diretta; non è una misura di recupero |
-| Aderenza alla routine | **nuovo** | `stats.ts` `routineAdherence`; scheda «Aderenza» | vedi §6 |
 | Volume pianificato per muscolo | **nuovo** (P1) | `Routines.tsx` `PlannedVolume` | stesso algoritmo applicato alle serie delle schede |
 | Pianificato vs svolto per muscolo | **nuovo (v2)** | `stats.ts` `planVsDone`; vista «Settimana» di «Serie per gruppo muscolare» | vedi §8 |
 | Record personali | c'era | `prHistory` | carico massimo, 1RM stimato, volume seduta; per esercizio (= macchina/variante, perché ogni macchina è un esercizio a sé) |
@@ -41,7 +40,7 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
 
 ## 3. Semantica delle serie e finestre temporali
 
-- **Serie allenante.** `!warmup && reps > 0`. Le serie di riscaldamento (R) e quelle senza ripetizioni non contano mai nel volume, nei record, nel cedimento o nell'aderenza.
+- **Serie allenante.** `!warmup && reps > 0`. Le serie di riscaldamento (R) e quelle senza ripetizioni non contano mai nel volume, nei record o nel cedimento.
 - **Drop set (D).** Ogni segmento resta una riga a sé con carico e ripetizioni. Dalla v2 i segmenti collegati formano **una sola serie** (vedi §8); le righe D registrate prima della v2 non hanno collegamento e contano ancora una per una.
 - **Superserie.** Ogni esercizio conta le proprie serie; la lettera di superserie non cambia i conteggi.
 - **Esercizi unilaterali.** Convenzione: una riga = una serie fatta con entrambi i lati, con le ripetizioni di un lato. Non c'è un campo «unilaterale», quindi niente viene raddoppiato.
@@ -56,7 +55,7 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
 
 ## 4. Metriche P0/P1: valutazione
 
-- **Utili e implementate:** volume diretto/indiretto/equivalente con dettaglio per esercizio, frequenza diretta e solo indiretta, cedimento con copertura, aderenza, volume pianificato.
+- **Utili e implementate:** volume diretto/indiretto/equivalente con dettaglio per esercizio, frequenza diretta e solo indiretta, cedimento con copertura, volume pianificato.
 - **Ridondante:** «volume mobile 28 giorni» come vista separata. Esiste già con il filtro «4 sett.» + «Media nel periodo»; una terza opzione avrebbe solo affollato la schermata.
 - **Fascia 10–20:** è rimasta, come **riferimento** e non come semaforo di prontezza. L'utente la usa e la conosce; lo stato è sempre scritto in chiaro («sotto», «in fascia», «sopra»).
 - **Troppo costoso o fuorviante per ora:**
@@ -85,7 +84,7 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
   - i campi nuovi (`otherPrimaryGroups`, `routine`, `optional`; nella v2 `SetEntry.chain`, `TemplateExercise.rir`, `WorkoutExercise.rirTarget`) sono opzionali, quindi nessuna migrazione del database;
   - i backup e i dispositivi vecchi restano compatibili; un dispositivo non aggiornato ignora i campi nuovi finché non si aggiorna.
 
-## 6. Routine proposta e aderenza
+## 6. Routine proposta
 
 - **Come si aggiunge.** Allenamenti → Schede → «Aggiungi una routine proposta». Non viene mai aggiunta automaticamente.
 - **Abbinamento degli esercizi.** Per ogni esercizio della routine l'app propone un tuo esercizio con lo stesso nome o con un sinonimo, ignorando maiuscole, accenti e punteggiatura (es. «Stacco rumeno» per «RDL bilanciere»). Puoi cambiare ogni abbinamento, oppure scegliere «Crea nuovo».
@@ -102,13 +101,7 @@ Riscontro tecnico sulla richiesta «feedback funzionale e richiesta di implement
   - Il recupero è solo testo nelle note: niente timer, come da scelta originale.
   - Nessun carico iniziale.
 - **Note.** Ripetizioni obiettivo nel campo «Ripetizioni obiettivo». RIR obiettivo e recupero nelle note di ogni esercizio: multiarticolari RIR 1–3, 2–4 min; isolamento RIR 0–2, 1,5–2 min. Progressione doppia nelle note della scheda; nessun aumento automatico.
-- **Aderenza.**
-  - Dalla v2 le settimane sono di calendario, da lunedì a domenica (ora locale), a partire dalla settimana della prima seduta della routine. Prima erano blocchi di 7 giorni dalla prima seduta.
-  - In ogni blocco conta il numero di schede obbligatorie **diverse** svolte almeno una volta, in qualsiasi giorno. Spostare una seduta non penalizza; ripetere la stessa scheda non compensa quella mancante.
-  - Una seduta parziale conta (basta 1 serie allenante); una vuota no.
-  - Le facoltative sono «extra» e non entrano mai nel denominatore.
-  - La settimana in corso è mostrata a parte («finora X su 3») e non entra nella percentuale.
-  - Se la routine inizia a metà settimana, quella prima settimana conta comunque per intero (limite noto).
+- **Aderenza.** La scheda con le sedute obbligatorie svolte è stata rimossa dalla dashboard su richiesta dell'utente, insieme al suo calcolo.
 
 ### Volume pianificato per muscolo (algoritmo reale, test `planned volume per muscle`)
 
@@ -136,21 +129,20 @@ Nell'app la tabella si vede da Schede → «Volume pianificato» e usa gli eserc
 
 - **File:**
   - `src/lib/db.ts`: ruoli, pesi, campi nuovi;
-  - `src/lib/stats.ts`: `muscleVolume`, `effortStats`, `routineAdherence`, `templateBlocks`;
+  - `src/lib/stats.ts`: `muscleVolume`, `effortStats`, `templateBlocks`;
   - `src/lib/presets.ts`: routine e abbinamento;
   - `src/components/MuscleSets.tsx`: barre impilate e dettaglio;
   - `src/components/Routines.tsx`: volume pianificato e finestra della routine;
   - `src/components/ExerciseForm.tsx`: altri gruppi principali;
   - `src/pages/Dashboard.tsx`, `Workouts.tsx`, `TemplateEditor.tsx`, `Settings.tsx` (CSV), `Exercises.tsx`, `ExerciseDetail.tsx`, `ExercisePicker.tsx`.
-- **Test** (`npm test`, eseguiti anche prima di ogni pubblicazione): `src/lib/stats.test.ts`, 37 test (vedi §8 e §9). Coprono:
+- **Test** (`npm test`, eseguiti anche prima di ogni pubblicazione): `src/lib/stats.test.ts`, 32 test (vedi §8 e §9). Coprono:
   - 3 principali + 4 secondarie = 5 equivalenti con 4 indirette grezze;
   - RDL = 3 serie fisiche;
   - riscaldamento escluso; nessun doppio conteggio; esercizio senza gruppo; periodo vuoto;
   - frequenza; cedimento e copertura RIR;
   - limiti delle finestre di 7 e 28 giorni; cambio dell'ora;
-  - aderenza: domenica saltata, seduta spostata o parziale, seduta ripetuta, prima settimana in corso, allenamenti vuoti, blocchi fuori dal periodo;
   - routine: 57 + 12 = 69 serie, sinonimi, grafia dei gruppi, volume pianificato.
-- **Prova end-to-end nel browser (Playwright):** creazione della routine con abbinamento di esercizi esistenti, routine già presente, campi routine e facoltativa, allenamento da scheda, dashboard (riquadri, barre, dettaglio, aderenza). Nessun errore in console.
+- **Prova end-to-end nel browser (Playwright):** creazione della routine con abbinamento di esercizi esistenti, routine già presente, campi routine e facoltativa, allenamento da scheda, dashboard (riquadri, barre, dettaglio). Nessun errore in console.
 - **Limiti residui:**
   - flag di cedimento a due soli stati;
   - associazioni muscolari senza storico;
@@ -174,7 +166,7 @@ Nell'app la tabella si vede da Schede → «Volume pianificato» e usa gli eserc
 ### Drop set
 
 - **Come si registra.** Premendo **D** su una serie, la si collega alla serie sopra: le due condividono `chain`, cioè l'id della serie iniziale. L'editor mostra il segmento con «↳» al posto del numero. Se sopra c'è una serie di riscaldamento o non c'è niente, D resta un semplice flag, come prima.
-- **Volume muscolare, «Serie allenanti», calendario, aderenza e obiettivo «N × rip.».** Una sequenza collegata vale **1 serie**, con i coefficienti dell'esercizio.
+- **Volume muscolare, «Serie allenanti», calendario e obiettivo «N × rip.».** Una sequenza collegata vale **1 serie**, con i coefficienti dell'esercizio.
 - **Ripetizioni e tonnellaggio.** Includono tutti i segmenti. Esempio: 80×8 → 60×6 → 40×7 = 1 serie, 3 segmenti, 21 ripetizioni, 1.280 kg.
 - **Cedimento.** Denominatore = serie (una sequenza = 1). La sequenza conta come cedimento se almeno un segmento ha C segnato; il cedimento non si deduce mai da D. Stessa regola per la copertura RIR/RPE.
 - **Storico.** Nessuna ricostruzione: le righe D registrate prima della v2 contano ancora una per una. È una discontinuità di metodo; si distinguono dalla colonna CSV `sequenza_drop` vuota.
@@ -193,7 +185,7 @@ Nell'app la tabella si vede da Schede → «Volume pianificato» e usa gli eserc
 
 ### Test aggiunti
 
-Drop set (esempio 80/60/40, sequenze distinte, storico senza collegamento, cedimento contato una volta); pianificato vs svolto (stessa attribuzione, domenica fuori dal target ma dentro lo svolto, seduta spostata, settimana incompleta, volume extra non limitato, target zero); settimane lunedì–domenica anche al cambio dell'ora; intervalli RIR; aderenza aggiornata alle settimane di calendario.
+Drop set (esempio 80/60/40, sequenze distinte, storico senza collegamento, cedimento contato una volta); pianificato vs svolto (stessa attribuzione, domenica fuori dal target ma dentro lo svolto, seduta spostata, settimana incompleta, volume extra non limitato, target zero); settimane lunedì–domenica anche al cambio dell'ora; intervalli RIR.
 
 ## 9. Schede flessibili
 

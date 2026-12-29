@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarsChart, ChartCard } from '../components/Charts'
 import { TrainingHeatmap } from '../components/Heatmap'
-import type { BodyWeight, Exercise, Template, Workout } from '../lib/db'
+import type { BodyWeight, Exercise, Workout } from '../lib/db'
 import { bandStatus, MuscleSets, SET_BAND } from '../components/MuscleSets'
 import { PeriodFilter, usePeriod } from '../components/PeriodFilter'
 import { Empty, Segmented, Tile, TopBar } from '../components/ui'
@@ -14,10 +14,8 @@ import {
   muscleVolume,
   NO_GROUP,
   prHistory,
-  routineAdherence,
   calendarWeek,
   planVsDone,
-  type Period,
   streak7,
   windowIndex,
   windows7,
@@ -140,8 +138,6 @@ export function DashboardPage() {
         <ChartCard title="Calendario allenamenti" sub={`${fmtShortYear(p.from)} – ${fmtShortYear(p.to)} · colore = serie allenanti del giorno`}>
           <TrainingHeatmap workouts={workouts} period={p} setsByWorkout={setsByWorkout} />
         </ChartCard>
-
-        {templates && <RoutineCards templates={templates} workouts={workouts} period={p} />}
 
         {inP.length === 0 ? (
           <Empty>Nessun allenamento nel periodo selezionato.</Empty>
@@ -331,54 +327,4 @@ function muscleView(list: Workout[], exMap: Map<string, Exercise>, divisor: numb
   const groups = muscleVolume(workoutBlocks(list), exMap).sort((a, b) => b.equivalent - a.equivalent || a.name.localeCompare(b.name, 'it'))
   const named = groups.filter((g) => g.name !== NO_GROUP)
   return { groups, divisor, inBand: named.filter((g) => bandStatus(g.equivalent / divisor) === 'in').length, namedGroups: named.length }
-}
-
-/** Adherence to each routine (templates sharing a routine name) that has been started. */
-function RoutineCards({ templates, workouts, period }: { templates: Template[]; workouts: Workout[]; period: Period }) {
-  const list = routineAdherence(templates, workouts, period)
-  return (
-    <>
-      {list.map((r) => {
-        const expected = r.blocks.length * r.mandatory.length
-        const done = r.blocks.reduce((a, b) => a + b.done, 0)
-        const extra = r.blocks.reduce((a, b) => a + b.extra, 0) + (r.partial?.extra ?? 0)
-        const doneSets = r.blocks.reduce((a, b) => a + b.doneSets, 0)
-        return (
-          <section key={r.routine} className="card stack" style={{ gap: 8 }}>
-            <h2>Aderenza · {r.routine}</h2>
-            <div className="chart-sub muted small">
-              Settimane da lunedì a domenica, dalla prima seduta della routine ({fmtShortYear(r.start)}); conta ogni seduta obbligatoria fatta almeno una volta nella settimana, in qualsiasi giorno.
-              {r.optional.length > 0 && ' Le facoltative sono extra: saltarle non abbassa l\'aderenza.'}
-            </div>
-            {expected > 0 && (
-              <div className="tiles">
-                <Tile label="Sedute obbligatorie" value={`${done} su ${expected}`} sub={`${fmtNum((done / expected) * 100, 0)}% in ${r.blocks.length} ${r.blocks.length === 1 ? 'settimana' : 'settimane'}`} />
-                <Tile label="Serie obbligatorie" value={`${doneSets} su ${r.plannedSets * r.blocks.length}`} sub="svolte su pianificate, riscaldamento escluso" />
-                {r.optional.length > 0 && <Tile label="Sedute facoltative" value={extra} sub="extra nel periodo" />}
-              </div>
-            )}
-            {r.blocks.length > 0 && (
-              <div className="adh-weeks">
-                {r.blocks.map((b) => (
-                  <div key={b.from} className="adh-week" title={`${fmtShort(b.from)} – ${fmtShortYear(b.to)}`}>
-                    <span className="muted small">{fmtShort(b.from)}</span>
-                    <b>
-                      {b.done}/{r.mandatory.length}
-                    </b>
-                    {b.extra > 0 && <span className="small muted">+{b.extra}</span>}
-                  </div>
-                ))}
-              </div>
-            )}
-            {r.partial && (
-              <div className="small">
-                Settimana in corso ({fmtShort(r.partial.from)} – {fmtShort(r.partial.to)}): finora {r.partial.done} su {r.mandatory.length} obbligatorie
-                {r.partial.extra > 0 && ` + ${r.partial.extra} facoltativa`}.
-              </div>
-            )}
-          </section>
-        )
-      })}
-    </>
-  )
 }

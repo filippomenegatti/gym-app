@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fmtRir, muscleRoles, rirRange, type Exercise, type SetEntry, type Template, type Workout } from './db'
 import { PRESETS, applyUpdate, findUpdate, matchExercise, normName, presetExerciseRecord, presetTemplates } from './presets'
 import { moveBetweenTemplates, replaceInTemplate, substituteInWorkout } from './edit'
-import { calendarWeek, effortStats, inPeriod, muscleVolume, planVsDone, routineAdherence, templateBlocks, windowIndex, windows7, workoutBlocks, workoutSummary } from './stats'
+import { calendarWeek, effortStats, inPeriod, muscleVolume, planVsDone, templateBlocks, windowIndex, windows7, workoutBlocks, workoutSummary } from './stats'
 import { addDays, daysBetween } from './util'
 
 let n = 0
@@ -124,50 +124,6 @@ describe('time windows (local dates)', () => {
   it('daylight saving changes do not shift days', () => {
     expect(addDays('2026-03-28', 2)).toBe('2026-03-30')
     expect(daysBetween('2026-10-24', '2026-10-26')).toBe(2)
-  })
-})
-
-describe('routineAdherence', () => {
-  const tpl = (name: string, optional = false): Template => ({ id: name, updatedAt: 0, name, notes: '', routine: 'R', optional, exercises: [{ id: id(), exerciseId: 'X', sets: 3, reps: '', superset: '', notes: '' }] })
-  const ts = [tpl('Lower'), tpl('Upper'), tpl('Full'), tpl('Accessori', true)]
-  const done = (date: string, t: string, k = 3) => workout(date, [['X', sets(k)]], t)
-
-  it('skipped optional session is not missing; extras are counted apart', () => {
-    // Tue 1, Thu 3, Sat 5 Dec; Sunday skipped. Next week also Sunday done.
-    const ws = [done('2026-12-01', 'Lower'), done('2026-12-03', 'Upper'), done('2026-12-05', 'Full'), done('2026-12-08', 'Lower'), done('2026-12-10', 'Upper'), done('2026-12-12', 'Full'), done('2026-12-13', 'Accessori')]
-    const [r] = routineAdherence(ts, ws, { from: '2026-11-01', to: '2026-12-14' })
-    expect(r.start).toBe('2026-12-01')
-    // calendar weeks (Monday–Sunday) from the week of the first session
-    expect(r.blocks.map((b) => [b.from, b.to, b.done, b.extra])).toEqual([
-      ['2026-11-30', '2026-12-06', 3, 0],
-      ['2026-12-07', '2026-12-13', 3, 1],
-    ])
-    expect(r.partial).toEqual({ from: '2026-12-14', to: '2026-12-20', done: 0, extra: 0, doneSets: 0 })
-    expect(r.plannedSets).toBe(9)
-  })
-
-  it('a moved or partial session still counts once; a repeated one does not replace a missing one', () => {
-    const ws = [done('2026-12-02', 'Lower', 1), done('2026-12-04', 'Lower'), done('2026-12-06', 'Full')]
-    const [r] = routineAdherence(ts, ws, { from: '2026-12-01', to: '2026-12-06' })
-    expect(r.blocks).toEqual([{ from: '2026-11-30', to: '2026-12-06', done: 2, extra: 0, doneSets: 7 }])
-    expect(r.partial).toBeNull()
-  })
-
-  it('first week in progress is reported as partial; empty workouts are ignored', () => {
-    const ws = [done('2026-12-15', 'Lower'), workout('2026-12-16', [['X', [set(null)]]], 'Upper')]
-    const [r] = routineAdherence(ts, ws, { from: '2026-11-20', to: '2026-12-17' })
-    expect(r.blocks).toEqual([])
-    expect(r.partial).toEqual({ from: '2026-12-14', to: '2026-12-20', done: 1, extra: 0, doneSets: 3 })
-  })
-
-  it('blocks ending before the period are left out', () => {
-    const ws = [done('2026-11-03', 'Lower'), done('2026-12-01', 'Lower')]
-    const [r] = routineAdherence(ts, ws, { from: '2026-11-24', to: '2026-12-07' })
-    expect(r.blocks.map((b) => b.from)).toEqual(['2026-11-23', '2026-11-30'])
-  })
-
-  it('routines never started are not shown', () => {
-    expect(routineAdherence(ts, [], { from: '2026-12-01', to: '2026-12-07' })).toEqual([])
   })
 })
 
